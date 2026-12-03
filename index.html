@@ -99,6 +99,9 @@
     width: 100%; background: transparent; border-radius: 0; padding: 0 14px; min-height: 56px;
   }
   .ex-head .name { font-size: 18px; font-weight: 700; }
+  .swapped { display: block; font-size: 12px; font-weight: 400; color: var(--sub); }
+  .swap-btn { display: block; width: 100%; margin-bottom: 12px; }
+  .ex-body .list-item { background: var(--card2); }
   .ex-head .count { color: var(--sub); font-size: 14px; }
   .ex.done .ex-head .count { color: var(--ok); }
   .ex.open .ex-head { border-bottom: 1px solid var(--card2); }
@@ -498,7 +501,7 @@ if ('autoTimer' in data.settings) { // 旧設定からの移行
 }
 if (!data.settings.ntfyTopic) data.settings.ntfyTopic = newTopic();
 save();
-const ui = { screen: data.draft ? 'session' : 'home', detailId: null, openIndex: 0 };
+const ui = { screen: data.draft ? 'session' : 'home', detailId: null, openIndex: 0, swapIndex: null };
 if (data.draft) ui.openIndex = firstUnfinishedIndex();
 
 function firstUnfinishedIndex() {
@@ -850,13 +853,19 @@ function renderSession() {
 
     html += `<section class="card ex ${open ? 'open' : ''} ${done ? 'done' : ''}" id="ex-${i}">
       <button class="ex-head" data-action="openEx" data-i="${i}">
-        <span class="name">${esc(ex.name)}</span><span class="count">${countText}</span>
+        <span class="name">${esc(ex.name)}${e.swappedFrom ? `<span class="swapped">（${esc(findExercise(e.swappedFrom).name)}の代わり）</span>` : ''}</span><span class="count">${countText}</span>
       </button>
       ${target ? `<div class="prev target">目標 ${esc(targetText(target))}</div>` : ''}
       <div class="prev">${esc(prevText)}</div>`;
 
+    if (open && ui.swapIndex === i) {
+      html += `<div class="ex-body">${renderSwapList(i, e)}</div></section>`;
+      return;
+    }
     if (open) {
       html += `<div class="ex-body">`;
+      // 今日だけ替える：1セット目を記録する前だけ
+      if (!e.sets.length) html += `<button class="chip swap-btn" data-action="swapOpen" data-i="${i}">今日だけ替える</button>`;
       // 重量アップの合図（押したときだけ重量を変える）
       if (canProgress(prev, target)) {
         const prevW = prev.sets[0].w;
@@ -904,6 +913,24 @@ function renderSession() {
   return html;
 }
 
+/* 今日だけ種目を替える
+   - メニューは変えない。目標（セット数・回数・休憩）は元の種目のものを使う
+   - 同じ部位を主に鍛える種目をリストの上に出す */
+function mainMuscleOf(id) { return Object.keys(musclesOf(id)).find(m => musclesOf(id)[m] === 1); }
+
+function renderSwapList(i, e) {
+  const original = e.swappedFrom || e.exerciseId;
+  const main = mainMuscleOf(original);
+  const others = data.exercises.filter(x => x.id !== e.exerciseId);
+  const same = others.filter(x => mainMuscleOf(x.id) === main);
+  const rest = others.filter(x => mainMuscleOf(x.id) !== main);
+  const btn = x => `<button class="list-item" data-action="swapTo" data-i="${i}" data-id="${x.id}">${esc(x.name)}${x.id === original ? '（元に戻す）' : ''}</button>`;
+  return `<button class="block" style="margin-bottom:8px" data-action="swapCancel">キャンセル</button>
+    <div class="sub" style="margin-bottom:8px">今日だけ替える種目を選んでください（メニューは変わりません）</div>
+    ${same.length ? `<h2 style="margin-top:0">同じ部位（${esc(main || '—')}）</h2>${same.map(btn).join('')}` : ''}
+    <h2>そのほか</h2>${rest.map(btn).join('')}`;
+}
+
 function renderHistory() {
   const list = sortedSessions();
   if (!list.length) return `<h1>履歴</h1><p class="sub">まだ記録がありません。</p>`;
@@ -925,6 +952,7 @@ function renderDetail() {
     <h1 style="margin-top:12px">${fmtDate(s.date)}　${esc(findTemplate(s.templateId).name)}</h1><div class="card">`;
   for (const e of s.entries) {
     html += `<div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div>
+      ${e.swappedFrom ? `<div class="sub">（${esc(findExercise(e.swappedFrom).name)}の代わり）</div>` : ''}
       <div>${esc(setsText(e.sets) + rirText(e.rir))}</div>
       ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
   }
@@ -1037,6 +1065,7 @@ const actions = {
 
   start(ds) {
     if (data.draft && !confirm('入力途中のセッションを破棄して、新しく始めますか？')) return;
+    ui.swapIndex = null;
     const t = findTemplate(ds.id);
     data.draft = {
       id: newId(), date: today(), templateId: t.id, note: '',
@@ -1057,7 +1086,27 @@ const actions = {
 
   resume() { ui.screen = 'session'; ui.openIndex = firstUnfinishedIndex(); render(); },
 
+  swapOpen(ds) { ui.swapIndex = Number(ds.i); render(); document.getElementById('ex-' + ds.i).scrollIntoView({ block: 'start' }); },
+  swapCancel() { ui.swapIndex = null; render(); },
+
+  swapTo(ds) {
+    const i = Number(ds.i);
+    const e = data.draft.entries[i];
+    if (e.sets.length) return;
+    const original = e.swappedFrom || e.exerciseId;
+    e.exerciseId = ds.id;
+    e.swappedFrom = ds.id === original ? null : original;
+    // 入力欄の初期値：替えた種目の前回の1セット目（無ければ0kg）× 目標回数の下限
+    const item = findTemplate(data.draft.templateId).items[i];
+    const prev = lastRecordOf(ds.id, item);
+    e.input = { w: prev ? prev.sets[0].w : 0, r: prev ? prev.sets[0].r : item.repMin };
+    ui.swapIndex = null;
+    save(); render();
+    toast(e.swappedFrom ? `今日は ${findExercise(ds.id).name} に替えました` : '元の種目に戻しました');
+  },
+
   openEx(ds) {
+    ui.swapIndex = null;
     ui.openIndex = Number(ds.i);
     render();
     document.getElementById('ex-' + ds.i).scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1159,7 +1208,8 @@ const actions = {
     const d = data.draft;
     const entries = d.entries
       .filter(e => e.sets.length)
-      .map(e => ({ exerciseId: e.exerciseId, note: e.note, sets: e.sets, rir: e.rir ?? null }));
+      .map(e => ({ exerciseId: e.exerciseId, note: e.note, sets: e.sets, rir: e.rir ?? null,
+                    ...(e.swappedFrom ? { swappedFrom: e.swappedFrom } : {}) }));
     if (!entries.length) {
       if (confirm('記録したセットがありません。このセッションを破棄しますか？')) actions.discard(null, true);
       return;
