@@ -67,6 +67,12 @@
   }
   .stepper .field.big-num { font-size: 28px; font-weight: 800; text-align: center; }
   .bw-row { display: flex; gap: 16px; }
+  .st-card { display: block; width: 100%; text-align: left; font-weight: 400; margin-top: 12px; }
+  .st-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; padding: 4px 0; font-size: 15px; }
+  .st-row b { font-size: 18px; }
+  .st-row .ok { color: var(--ok); font-size: 13px; } .st-row .down { color: #ffb4b4; font-size: 13px; } .st-row .sub { font-size: 13px; }
+  .graph { width: 100%; height: auto; display: block; }
+  .graph-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); margin-top: 4px; }
   .bw-row > div { flex: 1; }
   .bw { font-size: 26px; font-weight: 800; }
   .diff { margin: 6px 0 2px; font-size: 15px; }
@@ -419,7 +425,7 @@ const RIR_LABELS = { 0: '0回', 1: '1〜2回', 3: '3回以上' };
 function rirText(rir) { return rir == null ? '' : `（余力${RIR_LABELS[rir]}）`; }
 
 function setsText(sets) {
-  return sets.map(s => `${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}`).join(', ');
+  return sets.map(s => `${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? '🏆' : ''}`).join(', ');
 }
 
 function mainTemplates() { return data.templates.filter(t => t.kind === 'main'); }
@@ -481,23 +487,117 @@ function firstUnfinishedIndex() {
    ========================================================= */
 function render() {
   if (ui.screen === 'session' && !data.draft) ui.screen = 'home';
-  const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings, body: renderBody };
+  const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings, body: renderBody, strength: renderStrength };
   document.getElementById('app').innerHTML = screens[ui.screen]();
   document.getElementById('tabs').innerHTML = renderTabs();
 }
 
 function renderTabs() {
   const tab = (to, label) => {
-    const active = ui.screen === to || (to === 'home' && (ui.screen === 'session' || ui.screen === 'body')) || (to === 'history' && ui.screen === 'detail');
+    const active = ui.screen === to || (to === 'home' && ['session', 'body', 'strength'].includes(ui.screen)) || (to === 'history' && ui.screen === 'detail');
     return `<button class="${active ? 'active' : ''}" data-action="nav" data-to="${to}">${label}</button>`;
   };
   return tab('home', 'ホーム') + tab('history', '履歴') + tab('settings', '設定');
+}
+
+/* 推定1RM（e1RM）
+   - Epley式：重量 ×（1 + 回数 ÷ 30）。10回を超えるセットは推定がずれやすいので使わない
+   - 対象：メニュー上の回数上限が8回以下の種目（＝BIG3＋OHP）。低回数の種目ほど推定が当てになるため
+   - 1セッションにつき、その種目で一番高いセットを1点とする */
+function e1rm(w, r) { return r >= 1 && r <= 10 && w > 0 ? w * (1 + r / 30) : null; }
+
+function e1rmExerciseIds() {
+  const ids = [];
+  for (const t of mainTemplates())
+    for (const it of t.items)
+      if (it.repMax <= 8 && !ids.includes(it.exerciseId)) ids.push(it.exerciseId);
+  return ids;
+}
+
+function bestE1rm(sets) {
+  let best = null;
+  for (const s of sets) { const v = e1rm(s.w, s.r); if (v !== null && (best === null || v > best)) best = v; }
+  return best;
+}
+
+// 古い順の [{date, v}]
+function e1rmSeries(exerciseId) {
+  return sortedSessions().reverse().map(s => {
+    const e = s.entries.find(e => e.exerciseId === exerciseId);
+    const v = e ? bestE1rm(e.sets) : null;
+    return v === null ? null : { date: s.date, v };
+  }).filter(Boolean);
+}
+
+// PR判定：保存済みセッションでその種目を2回以上やっている（＝今回が3回目以降）ときだけ
+const PR_MIN_PREV = 2;
+function isPR(exerciseId, w, r, earlierSetsToday) {
+  if (!e1rmExerciseIds().includes(exerciseId)) return false;
+  const v = e1rm(w, r);
+  if (v === null) return false;
+  const series = e1rmSeries(exerciseId);
+  if (series.length < PR_MIN_PREV) return false;
+  const best = Math.max(...series.map(p => p.v), bestE1rm(earlierSetsToday) ?? 0);
+  return v > best + 0.01;
+}
+
+// 28日以上前で一番新しい点と比べる（4週間の変化）
+function e1rmChange(series) {
+  if (!series.length) return null;
+  const last = series[series.length - 1];
+  const cut = new Date(last.date); cut.setDate(cut.getDate() - 28);
+  const base = [...series].reverse().find(p => new Date(p.date) <= cut);
+  return base ? (last.v - base.v) / base.v * 100 : null;
+}
+
+function renderStrengthSummary() {
+  const rows = e1rmExerciseIds().map(id => {
+    const series = e1rmSeries(id);
+    const last = series[series.length - 1];
+    const ch = e1rmChange(series);
+    const chText = ch === null ? '<span class="sub">4週前比 —</span>'
+      : `<span class="${ch >= -3 ? 'ok' : 'down'}">4週前比 ${ch > 0 ? '+' : ''}${ch.toFixed(1)}%</span>`;
+    return `<div class="st-row"><span>${esc(findExercise(id).name)}</span>
+      <b>${last ? last.v.toFixed(1) + 'kg' : '—'}</b>${chText}</div>`;
+  }).join('');
+  return `<button class="card st-card" data-action="nav" data-to="strength">
+    <div class="sub" style="margin-bottom:6px">推定1RM（e1RM）　グラフ ›</div>${rows}
+    <div class="sub" style="font-size:12px;margin-top:4px">減量中の目安：4週前比 ±0〜−3% なら維持できている</div>
+  </button>`;
+}
+
+// 折れ線グラフ（SVG）。外部ライブラリなし
+function sparkline(series) {
+  if (series.length < 2) return `<div class="sub">記録が2回以上になるとグラフが出ます</div>`;
+  const W = 320, H = 120, P = 8;
+  const vs = series.map(p => p.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi - lo < 2) { lo -= 1; hi += 1; }
+  const x = i => P + i * (W - 2 * P) / (series.length - 1);
+  const y = v => H - P - (v - lo) * (H - 2 * P) / (hi - lo);
+  const pts = series.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const best = Math.max(...vs);
+  const dots = series.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${p.v === best ? 5 : 3}" fill="${p.v === best ? 'var(--accent)' : 'var(--text)'}"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="graph" role="img">
+      <polyline points="${pts}" fill="none" stroke="var(--sub)" stroke-width="2"/>${dots}
+    </svg>
+    <div class="graph-axis"><span>${fmtDate(series[0].date)}</span><span>最高 ${best.toFixed(1)}kg</span><span>${fmtDate(series[series.length - 1].date)}</span></div>`;
+}
+
+function renderStrength() {
+  let html = `<button data-action="nav" data-to="home">‹ ホーム</button><h1>推定1RM</h1>
+    <div class="sub" style="margin:-8px 0 12px">各回の一番高いセットから計算（重量×(1+回数÷30)、10回以下のセットのみ）。オレンジの点が最高記録。</div>`;
+  for (const id of e1rmExerciseIds()) {
+    html += `<h2>${esc(findExercise(id).name)}</h2><div class="card">${sparkline(e1rmSeries(id))}</div>`;
+  }
+  return html;
 }
 
 function renderHome() {
   let html = `<h1>LiftLog</h1>`;
   html += renderWeek();
   html += renderBodySummary();
+  html += renderStrengthSummary();
 
   const days = daysSince(data.lastExportAt);
   if (data.sessions.length >= 3 && (days === null || days >= 7)) {
@@ -605,7 +705,7 @@ function renderSession() {
       }
       html += `<div class="chips">`;
       e.sets.forEach((s, k) => {
-        html += `<button class="chip" data-action="delSet" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}</button>`;
+        html += `<button class="chip" data-action="delSet" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? ' 🏆' : ''}</button>`;
       });
       html += `</div>
         <div class="stepper"><label>重量 (kg)</label><div class="ctrl">
@@ -825,7 +925,8 @@ const actions = {
     const w = round2(num(e.input.w));
     const r = Math.round(num(e.input.r));
     if (r < 1) { toast('回数を入力してください'); return; }
-    e.sets.push({ w, r });
+    const pr = isPR(e.exerciseId, w, r, e.sets);
+    e.sets.push(pr ? { w, r, pr: true } : { w, r });
     e.rir = null; // 「あと何回」は最後のセットについての答えなので、セットを足したら聞き直す
     const item = findTemplate(data.draft.templateId).items[ds.i];
     const rest = restSeconds(item);
@@ -833,7 +934,7 @@ const actions = {
     data.draft.restSec = rest;
     data.draft.restFailed = false;
     save(); render();
-    toast(`${e.sets.length}セット目：${fmtW(w)}kg × ${r}`);
+    toast(pr ? `🏆 自己ベスト！推定1RM ${e1rm(w, r).toFixed(1)}kg` : `${e.sets.length}セット目：${fmtW(w)}kg × ${r}`);
 
     const mode = data.settings.restMode;
     if (mode === 'ntfy') {
