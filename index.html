@@ -154,6 +154,9 @@
   .list-item { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px; background: var(--card); }
   .list-item .t { font-weight: 700; }
   .detail-ex { margin-bottom: 10px; }
+  .edit-set { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .edit-set .field { width: 4.6em; min-height: 52px; text-align: center; font: inherit; font-size: 18px; color: var(--text); background: var(--bg); border: 1px solid var(--card2); border-radius: 12px; }
+  .edit-set .danger { margin-left: auto; min-height: 52px; padding: 0 12px; }
   .detail-ex .n { font-weight: 700; }
   .note { color: var(--sub); font-size: 14px; white-space: pre-wrap; margin-top: 4px; }
 
@@ -982,6 +985,7 @@ function renderHistory() {
 function renderDetail() {
   const s = data.sessions.find(s => s.id === ui.detailId);
   if (!s) { ui.screen = 'history'; return renderHistory(); }
+  if (ui.editDraft && ui.editDraft.id === s.id) return renderDetailEdit(ui.editDraft);
   let html = `<button data-action="nav" data-to="history">‹ 履歴</button>
     <h1 style="margin-top:12px">${fmtDate(s.date)}　${esc(findTemplate(s.templateId).name)}</h1><div class="card">`;
   for (const e of s.entries) {
@@ -992,8 +996,51 @@ function renderDetail() {
   }
   html += `</div>`;
   if (s.note) html += `<div class="card note">${esc(s.note)}</div>`;
-  html += `<button class="danger block" data-action="deleteSession" data-id="${s.id}">この記録を削除</button>`;
+  html += `<button class="block" data-action="editSession">記録を修正</button>
+    <div style="height:8px"></div>
+    <button class="danger block" data-action="deleteSession" data-id="${s.id}">この記録を削除</button>`;
   return html;
+}
+
+// 保存済みの記録の修正画面（日付・重量・回数・セットの削除）。「保存」を押すまで本体には反映しない
+function renderDetailEdit(d) {
+  let html = `<h1>記録を修正</h1>
+    <div class="card"><div class="stepper"><label>日付</label><input type="date" class="field" data-edit="date" value="${d.date}"></div></div>`;
+  d.entries.forEach((e, ei) => {
+    html += `<div class="card"><div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div></div>`;
+    e.sets.forEach((x, k) => {
+      html += `<div class="edit-set"><b>${k + 1}</b>
+        <input class="field" inputmode="decimal" data-edit="w" data-e="${ei}" data-k="${k}" value="${fmtW(x.w)}"><span>kg ×</span>
+        <input class="field" inputmode="numeric" data-edit="r" data-e="${ei}" data-k="${k}" value="${x.r}"><span>回</span>
+        <button class="danger" data-action="editDelSet" data-e="${ei}" data-k="${k}">削除</button></div>`;
+    });
+    if (!e.sets.length) html += `<div class="sub">（この種目は保存時に外れます）</div>`;
+    html += `</div>`;
+  });
+  html += `<button class="primary block big" data-action="saveEdit">保存</button>
+    <div style="height:8px"></div>
+    <button class="block" data-action="cancelEdit">キャンセル</button>`;
+  return html;
+}
+
+// 自己ベストの印を全記録から付け直す（修正・削除で順番や数字が変わったとき用）。判定は isPR と同じ
+function recomputePRs() {
+  const ids = e1rmExerciseIds();
+  const state = {}; // exerciseId → { count: それまでの記録回数, best: それまでの最高 }
+  for (const s of sortedSessions().reverse()) {
+    for (const e of s.entries) {
+      const heavy = ids.includes(e.exerciseId);
+      const st = state[e.exerciseId] || (state[e.exerciseId] = { count: 0, best: 0 });
+      let sessionBest = 0;
+      for (const x of e.sets) {
+        const v = heavy ? e1rm(x.w, x.r) : null;
+        if (v !== null && st.count >= PR_MIN_PREV && v > Math.max(st.best, sessionBest) + 0.01) x.pr = true;
+        else delete x.pr;
+        if (v !== null) sessionBest = Math.max(sessionBest, v);
+      }
+      if (sessionBest > 0) { st.count++; st.best = Math.max(st.best, sessionBest); }
+    }
+  }
 }
 
 // ホームの体重カード：今週平均・先週平均・変化
@@ -1264,11 +1311,46 @@ const actions = {
     ui.screen = 'home'; render();
   },
 
-  openDetail(ds) { ui.detailId = ds.id; ui.screen = 'detail'; render(); window.scrollTo(0, 0); },
+  openDetail(ds) { ui.editDraft = null; ui.detailId = ds.id; ui.screen = 'detail'; render(); window.scrollTo(0, 0); },
+
+  editSession() {
+    ui.editDraft = clone(data.sessions.find(s => s.id === ui.detailId));
+    render(); window.scrollTo(0, 0);
+  },
+
+  editDelSet(ds) {
+    ui.editDraft.entries[ds.e].sets.splice(Number(ds.k), 1);
+    render();
+  },
+
+  cancelEdit() { ui.editDraft = null; render(); window.scrollTo(0, 0); },
+
+  saveEdit() {
+    const d = ui.editDraft;
+    const orig = data.sessions.find(s => s.id === d.id);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) { toast('日付を入れてください'); return; }
+    for (const e of d.entries) {
+      e.sets = e.sets.map(x => ({ ...x, w: round2(num(x.w)), r: Math.round(num(x.r)) }));
+      const before = orig.entries.find(o => o.exerciseId === e.exerciseId);
+      for (const [k, x] of e.sets.entries()) {
+        const old = before?.sets[k];
+        if (old && old.w === x.w && old.r === x.r) continue; // 変えていないセットは確認しない
+        if (!checkSet(e.exerciseId, x.w, x.r, d.id)) return;
+      }
+    }
+    d.entries = d.entries.filter(e => e.sets.length);
+    if (!d.entries.length) { toast('セットが1つもありません。消す場合は「この記録を削除」を使ってください'); return; }
+    data.sessions = data.sessions.map(s => s.id === d.id ? d : s);
+    recomputePRs();
+    ui.editDraft = null;
+    save(); render(); window.scrollTo(0, 0);
+    toast('修正しました');
+  },
 
   deleteSession(ds) {
     if (!confirm('この記録を削除しますか？元に戻せません。')) return;
     data.sessions = data.sessions.filter(s => s.id !== ds.id);
+    recomputePRs();
     save();
     ui.screen = 'history'; render();
   },
@@ -1428,6 +1510,11 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', ev => {
   const el = ev.target;
   if (el.id === 'newExName') { ui.newEx.name = el.value; return; }
+  if (el.dataset.edit && ui.editDraft) { // 記録の修正：保存を押すまで下書きにだけ入れる
+    if (el.dataset.edit === 'date') ui.editDraft.date = el.value;
+    else ui.editDraft.entries[el.dataset.e].sets[el.dataset.k][el.dataset.edit] = el.value;
+    return;
+  }
   const f = el.dataset.field;
   if (!f || !data.draft) return;
   if (f === 'sessionNote') data.draft.note = el.value;
