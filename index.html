@@ -90,6 +90,12 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .chip { min-height: 40px; padding: 0 12px; font-size: 15px; background: var(--card2); }
   .chip b { color: var(--accent); margin-right: 4px; }
+  .rest {
+    position: sticky; top: calc(env(safe-area-inset-top) + 4px); z-index: 5;
+    display: flex; justify-content: space-between; align-items: center;
+    background: #2a2140; color: #d6c8ff; border-radius: 12px; padding: 8px 12px; margin-bottom: 12px;
+    font-size: 18px; font-weight: 700;
+  }
   .progress {
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
     background: #16301f; color: #8fe0b0; border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px;
@@ -230,7 +236,8 @@ const DATA_VERSION = 1;
 
 function createInitialData() {
   // body: 体重・体脂肪 [{ date, weight, bodyFat }]（1日1件。体重は家の体重計、体脂肪は量れた日だけ）
-  return { version: DATA_VERSION, exercises: [], templates: [], sessions: [], body: [], draft: null, lastExportAt: null };
+  return { version: DATA_VERSION, exercises: [], templates: [], sessions: [], body: [], draft: null, lastExportAt: null,
+           settings: { autoTimer: true, shortcutName: 'LiftLog Timer' } };
 }
 
 function load() {
@@ -336,6 +343,30 @@ function lastRecordOf(exerciseId, item) {
   }
   return fallback;
 }
+
+/* レストタイマー
+   - 休憩時間：BIG3（目標RPEがある種目）は180秒、補助種目は120秒。item.rest で個別に変えられる
+     根拠：3分休憩は1分より筋力・筋肥大が上（Schoenfeld 2016）、90秒超では筋肥大に明確な差なし（Singer 2024）
+   - iPhoneのWebアプリはバイブ不可・バックグラウンドでタイマーが止まるため、
+     「ショートカット」App経由で時計アプリのタイマーを起動する */
+function restSeconds(item) { return item?.rest ?? (item?.rpe ? 180 : 120); }
+
+function startClockTimer(sec) {
+  const name = encodeURIComponent(data.settings.shortcutName);
+  location.href = `shortcuts://run-shortcut?name=${name}&input=text&text=${sec}`;
+}
+
+function restLabel() {
+  const remain = Math.ceil((data.draft.restEnd - Date.now()) / 1000);
+  if (remain <= 0) return '休憩終了 — 次のセットへ';
+  return `休憩 ${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, '0')}`;
+}
+
+// 画面全体を描き直さず、残り時間の文字だけ1秒ごとに更新する
+setInterval(() => {
+  const el = document.getElementById('restText');
+  if (el && data.draft?.restEnd) el.textContent = restLabel();
+}, 1000);
 
 // 重量アップの条件（ダブルプログレッション）：
 // 前回、予定セット数をこなし、全セットで回数範囲の上限に届き、記録したRPEが8以下
@@ -484,6 +515,12 @@ function renderSession() {
   const d = data.draft;
   const t = findTemplate(d.templateId);
   let html = `<h1>${esc(t.name)}</h1><div class="sub" style="margin:-8px 0 12px">${fmtDate(d.date)}</div>`;
+  if (d.restEnd) {
+    html += `<div class="rest">
+      <span id="restText">${restLabel()}</span>
+      <button class="chip" data-action="clockTimer">時計で起動</button>
+    </div>`;
+  }
 
   d.entries.forEach((e, i) => {
     const ex = findExercise(e.exerciseId);
@@ -649,6 +686,14 @@ function renderSettings() {
       <button class="block" data-action="importPick">JSONからインポート（上書き）</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
+    <h2>レストタイマー</h2>
+    <div class="card">
+      <div class="sub" style="margin-bottom:10px">セットを記録すると「ショートカット」App経由で時計のタイマーを起動します（BIG3 3分／補助 2分）。他のアプリを開いていても、バイブとイヤホンで通知されます。</div>
+      <button class="block ${data.settings.autoTimer ? 'primary' : ''}" data-action="toggleAutoTimer">自動起動：${data.settings.autoTimer ? 'ON' : 'OFF'}</button>
+      <div class="stepper" style="margin-top:10px"><label>ショートカット名</label>
+        <input id="shortcutName" class="field" value="${esc(data.settings.shortcutName)}"></div>
+      <button class="block" data-action="testTimer">テスト（10秒）</button>
+    </div>
     <h2>メニュー</h2>
     <div class="card sub">メニューは index.html 冒頭の DEFAULT_TEMPLATES で定義しています。編集画面は次のステップで追加予定です。</div>`;
 }
@@ -710,9 +755,26 @@ const actions = {
     const r = Math.round(num(e.input.r));
     if (r < 1) { toast('回数を入力してください'); return; }
     e.sets.push({ w, r, rpe: e.input.rpe === '' ? null : Number(e.input.rpe) });
+    const rest = restSeconds(findTemplate(data.draft.templateId).items[ds.i]);
+    data.draft.restEnd = Date.now() + rest * 1000;
+    data.draft.restSec = rest;
     save(); render();
     toast(`${e.sets.length}セット目：${fmtW(w)}kg × ${r}`);
+    if (data.settings.autoTimer) startClockTimer(rest);
   },
+
+  // 自動起動をオフにしているとき・起動に失敗したときの手動起動
+  clockTimer() {
+    const remain = Math.ceil((data.draft.restEnd - Date.now()) / 1000);
+    startClockTimer(remain > 0 ? remain : data.draft.restSec);
+  },
+
+  toggleAutoTimer() {
+    data.settings.autoTimer = !data.settings.autoTimer;
+    save(); render();
+  },
+
+  testTimer() { startClockTimer(10); },
 
   delSet(ds) {
     const e = data.draft.entries[ds.i];
@@ -825,6 +887,10 @@ document.addEventListener('input', ev => {
 
 document.addEventListener('change', ev => {
   if (ev.target.id === 'importFile' && ev.target.files[0]) importFromFile(ev.target.files[0]);
+  if (ev.target.id === 'shortcutName') {
+    data.settings.shortcutName = ev.target.value.trim() || 'LiftLog Timer';
+    save(); toast('保存しました');
+  }
 });
 
 render();
