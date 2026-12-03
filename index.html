@@ -773,6 +773,28 @@ function renderNewEx() {
     </div>`;
 }
 
+/* 入力ミスの防止
+   - マイナスの重量、0回、100回超は記録しない
+   - 今までの最高重量の1.5倍以上（かつ10kg以上重い）や300kg超は、確認してから記録する（60→600 の打ち間違いなど） */
+function maxWeightOf(exerciseId, exceptSessionId) {
+  let best = 0;
+  for (const s of data.sessions) {
+    if (s.id === exceptSessionId) continue;
+    for (const e of s.entries) if (e.exerciseId === exerciseId) for (const x of e.sets) best = Math.max(best, x.w);
+  }
+  return best;
+}
+
+function checkSet(exerciseId, w, r, exceptSessionId) {
+  if (!(w >= 0)) { toast('重量は0以上で入力してください'); return false; }
+  if (!(r >= 1)) { toast('回数を入力してください'); return false; }
+  if (r > 100) { toast('回数が多すぎます（100回まで）'); return false; }
+  const best = maxWeightOf(exerciseId, exceptSessionId);
+  const suspicious = w > 300 || (best > 0 && w >= best * 1.5 && w - best >= 10);
+  if (suspicious) return confirm(`${fmtW(w)}kg は今までの最高${best ? `（${fmtW(best)}kg）` : ''}よりかなり重いです。打ち間違いではありませんか？\n\nこのまま記録する場合は OK`);
+  return true;
+}
+
 function renderHome() {
   let html = `<h1>LiftLog</h1>`;
   html += renderWeek();
@@ -1154,7 +1176,7 @@ const actions = {
     const e = data.draft.entries[ds.i];
     const w = round2(num(e.input.w));
     const r = Math.round(num(e.input.r));
-    if (r < 1) { toast('回数を入力してください'); return; }
+    if (!checkSet(e.exerciseId, w, r)) return;
     const pr = isPR(e.exerciseId, w, r, e.sets);
     e.sets.push(pr ? { w, r, pr: true } : { w, r });
     e.rir = null; // 「あと何回」は最後のセットについての答えなので、セットを足したら聞き直す
