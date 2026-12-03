@@ -200,11 +200,12 @@ const DEFAULT_EXERCISES = [
   { id: 'latpull',      name: 'ラットプルダウン',           step: 2.5 },
   { id: 'side_raise',   name: 'サイドレイズ',               step: 1 },
   { id: 'rdl',          name: 'ルーマニアンDL',             step: 2.5 },
-  { id: 'leg_curl',     name: 'レッグカール',               step: 2.5 },
+  { id: 'leg_curl',     name: 'シーテッドレッグカール',     step: 2.5 }, // 座って行う（うつ伏せより伸びた位置で効く：Maeo 2021）
   { id: 'cable_crunch', name: 'ケーブルクランチ',           step: 2.5 },
   { id: 'pullup',       name: '懸垂',                       step: 2.5 },
   { id: 'cable_curl',   name: 'ケーブルカール',             step: 2.5 },
   { id: 'pushdown',     name: 'プレスダウン',               step: 2.5 },
+  { id: 'oh_tri',       name: 'オーバーヘッドエクステンション', step: 2.5 }, // ケーブルで腕を頭上に（Maeo 2023）
   { id: 'bulgarian',    name: 'ブルガリアンスクワット',     step: 2 },
   { id: 'leg_press',    name: 'レッグプレス',               step: 5 },
   { id: 'hanging_lr',   name: 'ハンギングレッグレイズ',     step: 1 },
@@ -235,7 +236,7 @@ const DEFAULT_TEMPLATES = [
     { exerciseId: 'bench',      sets: 3, repMin: 8,  repMax: 10, rest: 180 },
     { exerciseId: 'pullup',     sets: 3, repMin: 6,  repMax: 10, startW: 0 },
     { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
-    { exerciseId: 'pushdown',   sets: 2, repMin: 10, repMax: 15 },
+    { exerciseId: 'oh_tri',     sets: 2, repMin: 10, repMax: 15 },
   ]},
   { id: 'l2', kind: 'main', name: 'L2 デッドリフト', items: [
     { exerciseId: 'deadlift',   sets: 3, repMin: 3,  repMax: 5 },
@@ -646,6 +647,7 @@ const MUSCLE_MAP = {
   pullup:       { 背中: 1, 二頭: 0.5 },
   cable_curl:   { 二頭: 1 },
   pushdown:     { 三頭: 1 },
+  oh_tri:       { 三頭: 1 },
   squat:        { 四頭: 1, '尻・ハム': 0.5 },
   bulgarian:    { 四頭: 1, '尻・ハム': 0.5 },
   leg_press:    { 四頭: 1, '尻・ハム': 0.5 },
