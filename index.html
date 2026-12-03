@@ -88,6 +88,22 @@
   .mini b { min-width: 1.6em; text-align: center; font-size: 18px; }
   .wrap-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .wrap-row button { flex: none; min-height: 40px; padding: 0 12px; }
+  .plan-head { font-size: 17px; font-weight: 700; }
+  .plan-w { margin-top: 6px; font-size: 15px; } .plan-w .ok { color: var(--ok); } .plan-w .down { color: #ffb4b4; } .plan-w .sub { font-size: 15px; }
+  .cal-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .cal-nav button { width: 56px; min-height: 56px; font-size: 22px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .cal-w { text-align: center; font-size: 13px; color: var(--sub); padding-bottom: 2px; }
+  .cal-d { position: relative; aspect-ratio: 1; border-radius: 8px; background: var(--card2); font-size: 13px; padding: 3px 4px; }
+  .cal-d.today { outline: 2px solid var(--text); }
+  .cal-d.measure > span { text-decoration: underline; text-underline-offset: 2px; }
+  .cal-d .tr, .cal-legend .tr { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .cal-d .tr { position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%); }
+  .cal-d .ms { position: absolute; right: 3px; top: 2px; font-size: 10px; font-style: normal; color: #8fe0b0; }
+  .cal-d .gl { position: absolute; right: 3px; bottom: 2px; font-style: normal; color: #ffd166; }
+  .cal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 13px; color: var(--sub); }
+  .cal-legend .ms { font-style: normal; color: #8fe0b0; margin-right: 2px; }
+  .phase .t { font-weight: 700; } .phase.now { outline: 1px solid var(--accent); }
   .graph { width: 100%; height: auto; display: block; }
   .graph-axis { display: flex; justify-content: space-between; font-size: 13px; color: var(--sub); margin-top: 4px; }
   .bw-row > div { flex: 1; }
@@ -539,14 +555,14 @@ function firstUnfinishedIndex() {
 function render() {
   if (ui.screen === 'session' && !data.draft) ui.screen = 'home';
   const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings, body: renderBody, strength: renderStrength,
-                    menu: renderMenu, menuEdit: renderMenuEdit, newEx: renderNewEx };
+                    menu: renderMenu, menuEdit: renderMenuEdit, newEx: renderNewEx, plan: renderPlan };
   document.getElementById('app').innerHTML = screens[ui.screen]();
   document.getElementById('tabs').innerHTML = renderTabs();
 }
 
 function renderTabs() {
   const tab = (to, label) => {
-    const active = ui.screen === to || (to === 'home' && ['session', 'body', 'strength'].includes(ui.screen)) || (to === 'history' && ui.screen === 'detail')
+    const active = ui.screen === to || (to === 'home' && ['session', 'body', 'strength', 'plan'].includes(ui.screen)) || (to === 'history' && ui.screen === 'detail')
       || (to === 'settings' && ['menu', 'menuEdit', 'newEx'].includes(ui.screen));
     return `<button class="${active ? 'active' : ''}" data-action="nav" data-to="${to}">${label}</button>`;
   };
@@ -808,9 +824,150 @@ function checkSet(exerciseId, w, r, exceptSessionId) {
   return true;
 }
 
+/* 5月末までのプラン（2026-12 合意版）。計画を変えるときはこの表だけ書き換える
+   - pace: 1週間に減らす体重の割合（%）。週ごとの目標体重はこれを積み重ねて計算する
+   - 3週目以降は 0.6%：1日の不足を約500kcal以内に収める（Murphy 2022）
+   - 冬休み・春休みの日付は目安 */
+const PLAN = {
+  start: '2026-12-04', goal: '2027-05-31',
+  startWeight: 74.0,                 // 最初の7日間に体重の記録があれば、その平均を使う
+  goalText: '体脂肪率15%以下（体重 約66kg）',
+  phases: [
+    { name: '慣らし', from: '2026-12-04', to: '2026-12-17', pace: 0.5, color: '#2b3a55',
+      note: '重量は以前の85%から。BIG3は余力3回くらいで軽めに。フォームと習慣づくりを優先' },
+    { name: '年末年始・冬休み', from: '2026-12-18', to: '2027-01-10', pace: 0.25, color: '#4a3a1f',
+      note: '休み中も13時台に行く（時間を固定すると習慣が崩れにくい）。忙しい日は最低ライン（X/Y）でOK。体重は増えなければ十分' },
+    { name: '本番', from: '2027-01-11', to: '2027-02-09', pace: 0.6, color: '#1f3d2c',
+      note: '4日ローテを週4回。重量か回数を少しずつ伸ばす' },
+    { name: '春休み', from: '2027-02-10', to: '2027-04-05', pace: 0.6, color: '#3d2440',
+      note: '休み中も13時台を守る。行ければ最低ラインでもOK。予定が変わる週は先に行く日を決めておく' },
+    { name: '仕上げ', from: '2027-04-06', to: '2027-05-31', pace: 0.6, color: '#1f3540',
+      note: '同じ内容を続ける。体脂肪率15%を切ったら続けるか判断。6月から1〜2週間かけて維持カロリーへ' },
+  ],
+};
+
+function parseIso(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); }
+function addDays(iso, n) { const d = parseIso(iso); d.setDate(d.getDate() + n); return isoDate(d); }
+function daysBetween(a, b) { return Math.round((parseIso(b) - parseIso(a)) / 86400000); }
+function mondayOf(iso) { const d = parseIso(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDate(d); }
+function phaseOf(iso) { return PLAN.phases.find(p => p.from <= iso && iso <= p.to) || null; }
+
+function planStartWeight() {
+  const end = addDays(PLAN.start, 6);
+  const ws = data.body.filter(b => b.date >= PLAN.start && b.date <= end).map(b => b.weight);
+  return ws.length ? ws.reduce((a, w) => a + w, 0) / ws.length : PLAN.startWeight;
+}
+
+// 週（月曜日の日付）ごとの目標体重。開始週は開始体重、以降は各週の期間のペースで減らす
+function planWeeks() {
+  const weeks = [];
+  let w = planStartWeight();
+  for (let mon = mondayOf(PLAN.start); mon <= PLAN.goal; mon = addDays(mon, 7)) {
+    if (weeks.length) w *= 1 - (phaseOf(mon) || PLAN.phases[PLAN.phases.length - 1]).pace / 100;
+    weeks.push({ mon, target: w });
+  }
+  return weeks;
+}
+
+function weekAvgFrom(mon) {
+  const end = addDays(mon, 6);
+  const ws = data.body.filter(b => b.date >= mon && b.date <= end).map(b => b.weight);
+  return ws.length ? ws.reduce((a, w) => a + w, 0) / ws.length : null;
+}
+
+function renderPlanSummary() {
+  const t = today();
+  if (t > PLAN.goal) return '';
+  const ph = phaseOf(t);
+  const head = !ph ? `プラン開始まであと${daysBetween(t, PLAN.start)}日`
+    : `${esc(ph.name)}（あと${daysBetween(t, ph.to) + 1}日）`;
+  const wk = planWeeks().find(x => x.mon === mondayOf(t));
+  const avg = weekAvgFrom(mondayOf(t));
+  let line = '';
+  if (wk) {
+    const diff = avg === null ? null : avg - wk.target;
+    const cls = diff === null ? 'sub' : diff <= 0.3 ? 'ok' : 'down';
+    line = `<div class="plan-w">今週の目標 <b>${wk.target.toFixed(1)}kg</b>
+      <span class="${cls}">／ 週平均 ${avg === null ? '—' : avg.toFixed(1) + 'kg'}${diff === null ? '' : `（${diff > 0 ? '+' : ''}${diff.toFixed(1)}）`}</span></div>`;
+  }
+  return `<button class="card st-card" data-action="nav" data-to="plan">
+    <div class="sub" style="margin-bottom:4px">プラン　ゴール 5/31（あと${daysBetween(t, PLAN.goal)}日）　カレンダー ›</div>
+    <div class="plan-head">${head}</div>
+    ${ph ? `<div class="sub" style="font-size:13px;margin-top:2px">${esc(ph.note)}</div>` : ''}${line}
+  </button>`;
+}
+
+function renderPlan() {
+  if (!ui.planMonth) ui.planMonth = (today() < PLAN.start ? PLAN.start : today() > PLAN.goal ? PLAN.goal : today()).slice(0, 7);
+  const [y, m] = ui.planMonth.split('-').map(Number);
+  const first = `${ui.planMonth}-01`;
+  const lastDay = new Date(y, m, 0).getDate();
+  const trained = trainedDates();
+  const measured = new Set(data.body.filter(b => b.bodyFat != null).map(b => b.date));
+  const t = today();
+  const canPrev = ui.planMonth > PLAN.start.slice(0, 7), canNext = ui.planMonth < PLAN.goal.slice(0, 7);
+
+  let cells = '';
+  const lead = (parseIso(first).getDay() + 6) % 7; // 月曜始まり
+  for (let i = 0; i < lead; i++) cells += `<div></div>`;
+  for (let d = 1; d <= lastDay; d++) {
+    const iso = `${ui.planMonth}-${String(d).padStart(2, '0')}`;
+    const ph = phaseOf(iso);
+    const cls = ['cal-d', iso === t ? 'today' : '', d <= 7 ? 'measure' : ''].join(' ');
+    cells += `<div class="${cls}" style="${ph ? `background:${ph.color}` : ''}">
+      <span>${d}</span>${trained.has(iso) ? '<i class="tr"></i>' : ''}${measured.has(iso) ? '<i class="ms">体</i>' : ''}${iso === PLAN.goal ? '<i class="gl">★</i>' : ''}
+    </div>`;
+  }
+
+  let html = backBtn('home', 'ホーム') + `<h1>プラン</h1>
+    <div class="sub" style="margin:-8px 0 12px">ゴール：${fmtDate(PLAN.goal)} までに ${esc(PLAN.goalText)}</div>
+    <div class="card">
+      <div class="cal-nav">
+        <button data-action="planMonth" data-d="-1" ${canPrev ? '' : 'disabled'}>‹</button>
+        <b>${y}年${m}月</b>
+        <button data-action="planMonth" data-d="1" ${canNext ? '' : 'disabled'}>›</button>
+      </div>
+      <div class="cal">${'月火水木金土日'.split('').map(w => `<div class="cal-w">${w}</div>`).join('')}${cells}</div>
+      <div class="cal-legend"><span><i class="tr"></i>トレーニング</span><span><u>1〜7日</u> JOYFITで測る週（トレーニング後に1回）</span><span><i class="ms">体</i>体脂肪を記録</span><span>★ ゴール</span></div>
+    </div>`;
+
+  html += `<h2>期間</h2>`;
+  for (const p of PLAN.phases) {
+    const now = p.from <= t && t <= p.to;
+    html += `<div class="card phase ${now ? 'now' : ''}" style="border-left:6px solid ${p.color}">
+      <div class="t">${esc(p.name)}${now ? '（いまここ）' : ''}</div>
+      <div class="sub">${fmtDate(p.from)}〜${fmtDate(p.to)}　減量 週${p.pace}%</div>
+      <div style="font-size:14px;margin-top:4px">${esc(p.note)}</div></div>`;
+  }
+
+  html += `<h2>目標体重と週平均</h2><div class="card">${planChart()}</div>`;
+  return html;
+}
+
+// 目標体重（線）と週平均（点）の比較グラフ
+function planChart() {
+  const weeks = planWeeks();
+  const pts = weeks.map(w => ({ ...w, avg: weekAvgFrom(w.mon) }));
+  const vals = pts.flatMap(p => p.avg === null ? [p.target] : [p.target, p.avg]);
+  const W = 320, H = 140, P = 10;
+  let lo = Math.min(...vals) - 0.5, hi = Math.max(...vals) + 0.5;
+  const x = i => P + i * (W - 2 * P) / (pts.length - 1);
+  const yv = v => H - P - (v - lo) * (H - 2 * P) / (hi - lo);
+  const line = pts.map((p, i) => `${x(i).toFixed(1)},${yv(p.target).toFixed(1)}`).join(' ');
+  const ti = pts.findIndex(p => p.mon === mondayOf(today()));
+  const dots = pts.map((p, i) => p.avg === null ? '' : `<circle cx="${x(i).toFixed(1)}" cy="${yv(p.avg).toFixed(1)}" r="3.5" fill="var(--accent)"/>`).join('');
+  const nowLine = ti >= 0 ? `<line x1="${x(ti)}" x2="${x(ti)}" y1="${P}" y2="${H - P}" stroke="var(--card2)" stroke-dasharray="3 3"/>` : '';
+  const last = pts[pts.length - 1];
+  return `<svg viewBox="0 0 ${W} ${H}" class="graph" role="img">${nowLine}
+      <polyline points="${line}" fill="none" stroke="var(--sub)" stroke-width="2"/>${dots}</svg>
+    <div class="graph-axis"><span>${fmtDate(pts[0].mon)} ${pts[0].target.toFixed(1)}kg</span><span>${fmtDate(last.mon)} ${last.target.toFixed(1)}kg</span></div>
+    <div class="sub" style="font-size:13px;margin-top:4px">線＝目標、オレンジの点＝実際の週平均。目標より0.3kg以上重い週が2週続いたら、1日100〜200kcal減らすか歩く量を増やす（目安）</div>`;
+}
+
 function renderHome() {
   let html = `<h1>LiftLog</h1>`;
   html += renderWeek();
+  html += renderPlanSummary();
   html += renderBodySummary();
   html += renderStrengthSummary();
   html += renderVolumeSummary();
@@ -1365,6 +1522,13 @@ const actions = {
     recomputePRs();
     save();
     ui.screen = 'history'; render();
+  },
+
+  planMonth(ds) {
+    const [y, m] = ui.planMonth.split('-').map(Number);
+    const d = new Date(y, m - 1 + Number(ds.d), 1);
+    ui.planMonth = isoDate(d).slice(0, 7);
+    render();
   },
 
   editTemplate(ds) { ui.editId = ds.id; ui.screen = 'menuEdit'; render(); window.scrollTo(0, 0); },
