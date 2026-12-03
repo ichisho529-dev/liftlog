@@ -15,7 +15,7 @@
     --text: #eef0f4;
     --sub: #8b92a3;
     --accent: #ff7a1a;
-    --danger: #e5484d;
+    --danger: #ff6369;
     --ok: #30a46c;
     --radius: 14px;
   }
@@ -62,7 +62,7 @@
   .week-head b { font-size: 26px; }
   .week-head b.goal { color: var(--ok); }
   .days { display: flex; justify-content: space-between; }
-  .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--sub); }
+  .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; color: var(--sub); }
   .dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--card2); }
   .dot.on { background: var(--accent); border-color: var(--accent); }
   .dot.today { border-color: var(--text); }
@@ -84,12 +84,12 @@
   .menu-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 15px; }
   .menu-row > span:first-child { width: 3.5em; color: var(--sub); }
   .mini { display: inline-flex; align-items: center; gap: 6px; }
-  .mini button { width: 44px; min-height: 44px; padding: 0; font-size: 20px; font-weight: 700; }
+  .mini button { width: 56px; min-height: 56px; padding: 0; font-size: 20px; font-weight: 700; }
   .mini b { min-width: 1.6em; text-align: center; font-size: 18px; }
   .wrap-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .wrap-row button { flex: none; min-height: 40px; padding: 0 12px; }
   .graph { width: 100%; height: auto; display: block; }
-  .graph-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); margin-top: 4px; }
+  .graph-axis { display: flex; justify-content: space-between; font-size: 13px; color: var(--sub); margin-top: 4px; }
   .bw-row > div { flex: 1; }
   .bw { font-size: 26px; font-weight: 800; }
   .diff { margin: 6px 0 2px; font-size: 15px; }
@@ -103,7 +103,7 @@
     width: 100%; background: transparent; border-radius: 0; padding: 0 14px; min-height: 56px;
   }
   .ex-head .name { font-size: 18px; font-weight: 700; }
-  .swapped { display: block; font-size: 12px; font-weight: 400; color: var(--sub); }
+  .swapped { display: block; font-size: 13px; font-weight: 400; color: var(--sub); }
   .swap-btn { display: block; width: 100%; margin-bottom: 12px; }
   .ex-body .list-item { background: var(--card2); }
   .ex-head .count { color: var(--sub); font-size: 14px; }
@@ -114,15 +114,19 @@
   .prev.target { color: var(--text); padding-bottom: 2px; }
   .ex-body { padding: 0 14px 14px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  .chip { min-height: 40px; padding: 0 12px; font-size: 15px; background: var(--card2); }
+  .chip { min-height: 56px; padding: 0 12px; font-size: 15px; background: var(--card2); }
   .chip b { color: var(--accent); margin-right: 4px; }
+  /* 休憩表示はタブの上に固定（片手の親指が届きやすい下側に置く） */
   .rest {
-    position: sticky; top: calc(env(safe-area-inset-top) + 4px); z-index: 5;
-    display: flex; justify-content: space-between; align-items: center;
-    background: #2a2140; color: #d6c8ff; border-radius: 12px; padding: 8px 12px; margin-bottom: 12px;
-    font-size: 18px; font-weight: 700;
+    position: fixed; left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 5;
+    max-width: 496px; margin: 0 auto;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    background: #2a2140; color: #d6c8ff; border-radius: 14px; padding: 6px 6px 6px 14px;
+    font-size: 20px; font-weight: 700; box-shadow: 0 4px 16px rgba(0,0,0,.4);
   }
-  .rest-fail { font-size: 12px; color: #ffb4b4; font-weight: 400; }
+  .rest .chip { background: #3b2f5c; color: #fff; }
+  .rest-space { height: 76px; }
+  .rest-fail { font-size: 13px; color: #ffb4b4; font-weight: 400; }
   .topic { font-family: ui-monospace, Menlo, monospace; font-size: 14px; background: var(--bg); border-radius: 10px; padding: 10px; word-break: break-all; user-select: all; }
   .progress {
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -133,9 +137,10 @@
   .stepper { margin-bottom: 10px; }
   .stepper label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 4px; }
   .stepper .ctrl { display: flex; gap: 8px; }
-  .stepper .ctrl button { width: 72px; flex: none; font-size: 18px; font-weight: 700; }
+  /* 連打するボタンは約10mm（60pt）。片手の親指で続けて押すときの目安 9.6mm 以上（Parhi et al. 2006） */
+  .stepper .ctrl button { width: 72px; min-height: 60px; flex: none; font-size: 18px; font-weight: 700; }
   .stepper input {
-    flex: 1; min-width: 0; text-align: center; font-size: 28px; font-weight: 800;
+    flex: 1; min-width: 0; min-height: 60px; text-align: center; font-size: 28px; font-weight: 800;
     background: var(--bg); color: var(--text); border: 1px solid var(--card2); border-radius: 12px;
   }
   select, textarea {
@@ -162,7 +167,7 @@
   nav button.active { color: var(--accent); font-weight: 700; }
 
   #toast {
-    position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom));
+    position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 6;
     transform: translateX(-50%); background: #2d323e; padding: 10px 18px;
     border-radius: 999px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none;
   }
@@ -596,7 +601,7 @@ function renderStrengthSummary() {
   }).join('');
   return `<button class="card st-card" data-action="nav" data-to="strength">
     <div class="sub" style="margin-bottom:6px">推定1RM（e1RM）　グラフ ›</div>${rows}
-    <div class="sub" style="font-size:12px;margin-top:4px">減量中の目安：4週前比 ±0〜−3% なら維持できている</div>
+    <div class="sub" style="font-size:13px;margin-top:4px">減量中の目安：4週前比 ±0〜−3% なら維持できている</div>
   </button>`;
 }
 
@@ -687,7 +692,7 @@ function renderVolumeSummary() {
       <span class="vol-num">${f(done[m])} / ${f(plan[m])}</span></div>`;
   }).join('');
   return `<div class="card"><div class="sub" style="margin-bottom:6px">今週のセット数（実績 / 予定）</div>${rows}
-    <div class="sub" style="font-size:12px;margin-top:4px">補助的に使う部位は0.5セットで計算</div></div>`;
+    <div class="sub" style="font-size:13px;margin-top:4px">補助的に使う部位は0.5セットで計算</div></div>`;
 }
 
 /* メニュー編集
@@ -737,8 +742,8 @@ function renderMenuEdit() {
       <div class="menu-row"><span>回数</span>${miniStepper(i, 'repMin', it.repMin)}<span>〜</span>${miniStepper(i, 'repMax', it.repMax)}</div>
       <div class="menu-row"><span>休憩</span>
         <span class="mini"><button data-action="menuRest" data-i="${i}" data-d="-30">−</button><b>${fmtRest(restSeconds(it))}</b><button data-action="menuRest" data-i="${i}" data-d="30">+</button></span>
-        ${it.rest != null ? `<button class="chip" data-action="menuRestAuto" data-i="${i}">自動に戻す</button>` : '<span class="sub" style="font-size:12px">自動</span>'}</div>
-      <div class="sub" style="font-size:12px">${isHeavy(it) ? '重い種目：余力2〜3回・推定1RM（自動の休憩は3分）' : '補助種目（自動の休憩は2分）'}</div>
+        ${it.rest != null ? `<button class="chip" data-action="menuRestAuto" data-i="${i}">自動に戻す</button>` : '<span class="sub" style="font-size:13px">自動</span>'}</div>
+      <div class="sub" style="font-size:13px">${isHeavy(it) ? '重い種目：余力2〜3回・推定1RM（自動の休憩は3分）' : '補助種目（自動の休憩は2分）'}</div>
       <div class="row" style="margin-top:8px">
         <button data-action="menuMove" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button data-action="menuMove" data-i="${i}" data-d="1" ${i === t.items.length - 1 ? 'disabled' : ''}>↓</button>
@@ -913,7 +918,8 @@ function renderSession() {
     <div style="height:12px"></div>
     <button class="primary block big" data-action="finish">完了して保存</button>
     <div style="height:8px"></div>
-    <button class="danger block" data-action="discard">このセッションを破棄</button>`;
+    <button class="danger block" data-action="discard">このセッションを破棄</button>
+    ${d.restEnd ? '<div class="rest-space"></div>' : ''}`;
   return html;
 }
 
@@ -986,7 +992,7 @@ function renderBodySummary() {
         <div><div class="sub">今週平均（${cur.n}日）</div><div class="bw">${f(cur.avg)}</div></div>
         <div><div class="sub">先週平均（${prev.n}日）</div><div class="bw sub">${f(prev.avg)}</div></div>
       </div>${diff}
-      <div class="sub" style="font-size:12px">目安：週 −0.5〜−0.7%</div>`;
+      <div class="sub" style="font-size:13px">目安：週 −0.5〜−0.7%</div>`;
   }
   return `<div class="card">${body}
     <div style="height:10px"></div>
