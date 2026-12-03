@@ -90,6 +90,11 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .chip { min-height: 40px; padding: 0 12px; font-size: 15px; background: var(--card2); }
   .chip b { color: var(--accent); margin-right: 4px; }
+  .progress {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    background: #16301f; color: #8fe0b0; border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px;
+  }
+  .progress .chip { flex: none; background: var(--ok); color: #fff; font-weight: 700; }
   .stepper { margin-bottom: 10px; }
   .stepper label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 4px; }
   .stepper .ctrl { display: flex; gap: 8px; }
@@ -315,12 +320,30 @@ function sortedSessions() {
 }
 
 // その種目を最後にやったときの記録 { date, sets } / 無ければ null
-function lastRecordOf(exerciseId) {
+// その種目の前回の記録 { date, sets }。
+// 同じ種目でも回数範囲が違う日（例：U1の重いベンチとU2の軽いベンチ）は別物なので、
+// item を渡したときは「回数範囲が同じ記録」を優先し、無ければ種目だけで探す。
+function lastRecordOf(exerciseId, item) {
+  let fallback = null;
   for (const s of sortedSessions()) {
     const e = s.entries.find(e => e.exerciseId === exerciseId);
-    if (e && e.sets.length) return { date: s.date, sets: e.sets };
+    if (!e || !e.sets.length) continue;
+    const rec = { date: s.date, sets: e.sets };
+    if (!item) return rec;
+    const it = findTemplate(s.templateId).items.find(x => x.exerciseId === exerciseId);
+    if (it && it.repMin === item.repMin && it.repMax === item.repMax) return rec;
+    if (!fallback) fallback = rec;
   }
-  return null;
+  return fallback;
+}
+
+// 重量アップの条件（ダブルプログレッション）：
+// 前回、予定セット数をこなし、全セットで回数範囲の上限に届き、記録したRPEが8以下
+function canProgress(prev, item) {
+  if (!prev || !item) return false;
+  return prev.sets.length >= item.sets
+    && prev.sets.every(s => s.r >= item.repMax)
+    && prev.sets.every(s => s.rpe == null || s.rpe <= 8);
 }
 
 function setsText(sets) {
@@ -467,7 +490,7 @@ function renderSession() {
     const target = t.items[i];
     const open = i === ui.openIndex;
     const done = target && e.sets.length >= target.sets;
-    const prev = lastRecordOf(e.exerciseId);
+    const prev = lastRecordOf(e.exerciseId, target);
     const prevText = prev ? `前回 ${fmtDate(prev.date)}：${setsText(prev.sets)}` : '前回の記録なし';
     const countText = target ? `${e.sets.length}/${target.sets}セット` : `${e.sets.length}セット`;
 
@@ -479,7 +502,19 @@ function renderSession() {
       <div class="prev">${esc(prevText)}</div>`;
 
     if (open) {
-      html += `<div class="ex-body"><div class="chips">`;
+      html += `<div class="ex-body">`;
+      // 重量アップの合図（押したときだけ重量を変える）
+      if (canProgress(prev, target)) {
+        const prevW = prev.sets[0].w;
+        const nextW = round2(prevW + ex.step);
+        if (num(e.input.w) < nextW) {
+          html += `<div class="progress">
+            <span>前回 全セット${target.repMax}回達成 → <b>+${ex.step}kg</b> 候補</span>
+            <button class="chip primary" data-action="applyProgress" data-i="${i}" data-w="${nextW}">${fmtW(nextW)}kgにする</button>
+          </div>`;
+        }
+      }
+      html += `<div class="chips">`;
       e.sets.forEach((s, k) => {
         html += `<button class="chip" data-action="delSet" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}</button>`;
       });
@@ -630,7 +665,7 @@ const actions = {
     data.draft = {
       id: newId(), date: today(), templateId: t.id, note: '',
       entries: t.items.map(it => {
-        const prev = lastRecordOf(it.exerciseId);
+        const prev = lastRecordOf(it.exerciseId, it);
         const first = prev ? prev.sets[0] : null;
         return {
           exerciseId: it.exerciseId, note: '', sets: [],
@@ -657,6 +692,15 @@ const actions = {
     const d = Number(ds.d);
     if (ds.f === 'w') e.input.w = Math.max(0, round2(num(e.input.w) + d * findExercise(e.exerciseId).step));
     else e.input.r = Math.max(0, Math.round(num(e.input.r)) + d);
+    save(); render();
+  },
+
+  // 重量を上げたら、回数は範囲の下限から積み直す（ダブルプログレッション）
+  applyProgress(ds) {
+    const e = data.draft.entries[ds.i];
+    const item = findTemplate(data.draft.templateId).items[ds.i];
+    e.input.w = Number(ds.w);
+    if (item) e.input.r = item.repMin;
     save(); render();
   },
 
