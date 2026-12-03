@@ -71,6 +71,11 @@
   .st-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; padding: 4px 0; font-size: 15px; }
   .st-row b { font-size: 18px; }
   .st-row .ok { color: var(--ok); font-size: 13px; } .st-row .down { color: #ffb4b4; font-size: 13px; } .st-row .sub { font-size: 13px; }
+  .vol-row { display: grid; grid-template-columns: 4.5em 1fr 5.5em; gap: 8px; align-items: center; padding: 3px 0; font-size: 14px; }
+  .vol-bar { height: 10px; background: var(--card2); border-radius: 5px; overflow: hidden; }
+  .vol-bar > div { height: 100%; background: var(--sub); border-radius: 5px; }
+  .vol-bar > div.full { background: var(--ok); }
+  .vol-num { text-align: right; font-variant-numeric: tabular-nums; color: var(--sub); }
   .graph { width: 100%; height: auto; display: block; }
   .graph-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); margin-top: 4px; }
   .bw-row > div { flex: 1; }
@@ -593,11 +598,73 @@ function renderStrength() {
   return html;
 }
 
+/* 週あたりセット数（部位別）
+   - 主に鍛える部位＝1セット、補助的に使う部位＝0.5セット（Pelland et al. 2025 の "fractional" 方式）
+   - 比べる相手は「予定」＝4日ローテを1周（週4回）こなしたときの量 */
+const MUSCLES = ['胸', '背中', '肩', '二頭', '三頭', '四頭', '尻・ハム', '腹'];
+const MUSCLE_MAP = {
+  bench:        { 胸: 1, 肩: 0.5, 三頭: 0.5 },
+  incline_db:   { 胸: 1, 肩: 0.5, 三頭: 0.5 },
+  ohp:          { 肩: 1, 三頭: 0.5 },
+  side_raise:   { 肩: 1 },
+  cs_row:       { 背中: 1, 二頭: 0.5 },
+  latpull:      { 背中: 1, 二頭: 0.5 },
+  pullup:       { 背中: 1, 二頭: 0.5 },
+  cable_curl:   { 二頭: 1 },
+  pushdown:     { 三頭: 1 },
+  squat:        { 四頭: 1, '尻・ハム': 0.5 },
+  bulgarian:    { 四頭: 1, '尻・ハム': 0.5 },
+  leg_press:    { 四頭: 1, '尻・ハム': 0.5 },
+  deadlift:     { '尻・ハム': 1, 背中: 0.5 },
+  rdl:          { '尻・ハム': 1 },
+  leg_curl:     { '尻・ハム': 1 },
+  cable_crunch: { 腹: 1 },
+  hanging_lr:   { 腹: 1 },
+};
+
+function addMuscleSets(total, exerciseId, nSets) {
+  for (const [m, k] of Object.entries(MUSCLE_MAP[exerciseId] || {})) total[m] += k * nSets;
+}
+function emptyMuscleTotals() { return Object.fromEntries(MUSCLES.map(m => [m, 0])); }
+
+function plannedWeeklySets() {
+  const total = emptyMuscleTotals();
+  for (const t of mainTemplates()) for (const it of t.items) addMuscleSets(total, it.exerciseId, it.sets);
+  return total;
+}
+
+// 今週（月〜日）の実績。入力途中のセッションも含める
+function weeklySets(weeksAgo = 0) {
+  const days = weekDates(weeksAgo);
+  const total = emptyMuscleTotals();
+  const list = [...data.sessions];
+  if (data.draft) list.push(data.draft);
+  for (const s of list) {
+    if (!days.includes(s.date)) continue;
+    for (const e of s.entries) addMuscleSets(total, e.exerciseId, e.sets.length);
+  }
+  return total;
+}
+
+function renderVolumeSummary() {
+  const done = weeklySets(0), plan = plannedWeeklySets();
+  const f = v => Number.isInteger(v) ? String(v) : v.toFixed(1);
+  const rows = MUSCLES.map(m => {
+    const pct = plan[m] ? Math.min(done[m] / plan[m], 1) * 100 : 0;
+    return `<div class="vol-row"><span>${m}</span>
+      <div class="vol-bar"><div style="width:${pct.toFixed(0)}%" class="${done[m] >= plan[m] ? 'full' : ''}"></div></div>
+      <span class="vol-num">${f(done[m])} / ${f(plan[m])}</span></div>`;
+  }).join('');
+  return `<div class="card"><div class="sub" style="margin-bottom:6px">今週のセット数（実績 / 予定）</div>${rows}
+    <div class="sub" style="font-size:12px;margin-top:4px">補助的に使う部位は0.5セットで計算</div></div>`;
+}
+
 function renderHome() {
   let html = `<h1>LiftLog</h1>`;
   html += renderWeek();
   html += renderBodySummary();
   html += renderStrengthSummary();
+  html += renderVolumeSummary();
 
   const days = daysSince(data.lastExportAt);
   if (data.sessions.length >= 3 && (days === null || days >= 7)) {
