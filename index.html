@@ -61,6 +61,16 @@
   .dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--card2); }
   .dot.on { background: var(--accent); border-color: var(--accent); }
   .dot.today { border-color: var(--text); }
+  .stepper .field {
+    width: 100%; min-height: 52px; font: inherit; font-size: 18px; font-weight: 400; text-align: left; color: var(--text);
+    background: var(--bg); border: 1px solid var(--card2); border-radius: 12px; padding: 0 12px;
+  }
+  .stepper .field.big-num { font-size: 28px; font-weight: 800; text-align: center; }
+  .bw-row { display: flex; gap: 16px; }
+  .bw-row > div { flex: 1; }
+  .bw { font-size: 26px; font-weight: 800; }
+  .diff { margin: 6px 0 2px; font-size: 15px; }
+  .body-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; margin-bottom: 6px; }
   .warn { background: #3a2a12; color: #ffc27a; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
 
   /* セッション入力 */
@@ -214,7 +224,8 @@ const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
 
 function createInitialData() {
-  return { version: DATA_VERSION, exercises: [], templates: [], sessions: [], draft: null, lastExportAt: null };
+  // body: 体重・体脂肪 [{ date, weight, bodyFat }]（1日1件。体重は家の体重計、体脂肪は量れた日だけ）
+  return { version: DATA_VERSION, exercises: [], templates: [], sessions: [], body: [], draft: null, lastExportAt: null };
 }
 
 function load() {
@@ -264,6 +275,15 @@ function weekDates(weeksAgo = 0) {
     return isoDate(x);
   });
 }
+
+// その週の体重の平均 { avg, n }（記録が無ければ avg = null）
+function weekWeightAvg(weeksAgo = 0) {
+  const days = new Set(weekDates(weeksAgo));
+  const ws = data.body.filter(b => days.has(b.date)).map(b => b.weight);
+  return { avg: ws.length ? ws.reduce((a, w) => a + w, 0) / ws.length : null, n: ws.length };
+}
+
+function sortedBody() { return [...data.body].sort((a, b) => b.date.localeCompare(a.date)); }
 
 // ジムに行った日の集合（同じ日に2回記録しても1日）
 function trainedDates() { return new Set(data.sessions.map(s => s.date)); }
@@ -357,14 +377,14 @@ function firstUnfinishedIndex() {
    ========================================================= */
 function render() {
   if (ui.screen === 'session' && !data.draft) ui.screen = 'home';
-  const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings };
+  const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings, body: renderBody };
   document.getElementById('app').innerHTML = screens[ui.screen]();
   document.getElementById('tabs').innerHTML = renderTabs();
 }
 
 function renderTabs() {
   const tab = (to, label) => {
-    const active = ui.screen === to || (to === 'home' && ui.screen === 'session') || (to === 'history' && ui.screen === 'detail');
+    const active = ui.screen === to || (to === 'home' && (ui.screen === 'session' || ui.screen === 'body')) || (to === 'history' && ui.screen === 'detail');
     return `<button class="${active ? 'active' : ''}" data-action="nav" data-to="${to}">${label}</button>`;
   };
   return tab('home', 'ホーム') + tab('history', '履歴') + tab('settings', '設定');
@@ -373,6 +393,7 @@ function renderTabs() {
 function renderHome() {
   let html = `<h1>LiftLog</h1>`;
   html += renderWeek();
+  html += renderBodySummary();
 
   const days = daysSince(data.lastExportAt);
   if (data.sessions.length >= 3 && (days === null || days >= 7)) {
@@ -525,6 +546,62 @@ function renderDetail() {
   return html;
 }
 
+// ホームの体重カード：今週平均・先週平均・変化
+function renderBodySummary() {
+  const cur = weekWeightAvg(0);
+  const prev = weekWeightAvg(1);
+  let body;
+  if (cur.avg === null && prev.avg === null) {
+    body = `<div class="sub">まだ記録がありません</div>`;
+  } else {
+    const f = v => v === null ? '—' : v.toFixed(1) + 'kg';
+    let diff = '';
+    if (cur.avg !== null && prev.avg !== null) {
+      const d = cur.avg - prev.avg;
+      const pct = d / prev.avg * 100;
+      const sign = d > 0 ? '+' : '';
+      diff = `<div class="diff">前週比 ${sign}${d.toFixed(2)}kg（${sign}${pct.toFixed(1)}%）</div>`;
+    }
+    body = `<div class="bw-row">
+        <div><div class="sub">今週平均（${cur.n}日）</div><div class="bw">${f(cur.avg)}</div></div>
+        <div><div class="sub">先週平均（${prev.n}日）</div><div class="bw sub">${f(prev.avg)}</div></div>
+      </div>${diff}
+      <div class="sub" style="font-size:12px">目安：週 −0.5〜−0.7%</div>`;
+  }
+  return `<div class="card">${body}
+    <div style="height:10px"></div>
+    <button class="block" data-action="nav" data-to="body">体重を記録</button></div>`;
+}
+
+// 体重・体脂肪の入力画面
+function renderBody() {
+  const t = today();
+  const last = sortedBody()[0];
+  const todays = data.body.find(b => b.date === t);
+  const w = todays ? todays.weight : (last ? last.weight : '');
+  const bf = todays && todays.bodyFat != null ? todays.bodyFat : '';
+  let html = `<h1>体重を記録</h1>
+    <div class="card">
+      <div class="stepper"><label>日付</label>
+        <input type="date" id="bodyDate" value="${t}" class="field"></div>
+      <div class="stepper"><label>体重 (kg)：家の体重計・朝トイレの後</label>
+        <input id="bodyWeight" inputmode="decimal" value="${esc(w)}" class="field big-num"></div>
+      <div class="stepper"><label>体脂肪率 (%)：量れた日だけ（空欄OK）</label>
+        <input id="bodyFat" inputmode="decimal" value="${esc(bf)}" class="field"></div>
+      <button class="primary block big" data-action="saveBody">保存</button>
+    </div>
+    <h2>最近の記録</h2>`;
+  const list = sortedBody().slice(0, 21);
+  if (!list.length) html += `<p class="sub">まだ記録がありません。</p>`;
+  for (const b of list) {
+    html += `<div class="card body-row">
+      <span>${fmtDate(b.date)}　<b>${fmtW(b.weight)}kg</b>${b.bodyFat != null ? `　<span class="sub">${b.bodyFat}%</span>` : ''}</span>
+      <button class="chip" data-action="deleteBody" data-date="${b.date}">削除</button>
+    </div>`;
+  }
+  return html;
+}
+
 function renderSettings() {
   const days = daysSince(data.lastExportAt);
   const lastText = days === null ? 'まだありません' : days === 0 ? '今日' : `${days}日前`;
@@ -646,6 +723,26 @@ const actions = {
   },
 
   importPick() { document.getElementById('importFile').click(); },
+
+  saveBody() {
+    const date = document.getElementById('bodyDate').value;
+    const weight = round2(num(document.getElementById('bodyWeight').value));
+    const bfRaw = document.getElementById('bodyFat').value.trim();
+    if (!date) { toast('日付を入れてください'); return; }
+    if (weight < 20 || weight > 300) { toast('体重を確認してください'); return; }
+    const bodyFat = bfRaw === '' ? null : round2(num(bfRaw));
+    data.body = data.body.filter(b => b.date !== date); // 同じ日は上書き
+    data.body.push({ date, weight, bodyFat });
+    save();
+    ui.screen = 'home'; render(); window.scrollTo(0, 0);
+    toast(`${fmtDate(date)} ${fmtW(weight)}kg を保存しました`);
+  },
+
+  deleteBody(ds) {
+    if (!confirm(`${fmtDate(ds.date)} の記録を削除しますか？`)) return;
+    data.body = data.body.filter(b => b.date !== ds.date);
+    save(); render();
+  },
 };
 
 function importFromFile(file) {
