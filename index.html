@@ -423,9 +423,13 @@ function startClockTimer(sec) {
 
 // 本命：ntfy.sh に「sec秒後に通知して」と送る。iPhoneの ntfy アプリに通知が届く。
 // クエリで指定して本文は文字だけにする（ブラウザの事前確認通信が不要な形）。電波が弱いときは5秒で諦める。
-async function sendNtfy(sec, message) {
+// sid（シーケンスID）を付けると、同じ sid の「まだ届いていない予約」は新しい予約で置き換わる（ntfy の仕様）。
+// → 休憩を早めに切り上げて次のセットを記録しても、前の予約は届かない
+const REST_SID = 'rest';
+async function sendNtfy(sec, message, sid) {
   const delay = sec > 0 ? `delay=${sec}s&` : ''; // 0 のときは予約なしで即送信
-  const url = `https://ntfy.sh/${data.settings.ntfyTopic}?${delay}title=LiftLog&tags=stopwatch`;
+  const path = sid ? `${data.settings.ntfyTopic}/${sid}` : data.settings.ntfyTopic;
+  const url = `https://ntfy.sh/${path}?${delay}title=LiftLog&tags=stopwatch`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 5000);
   try {
@@ -436,6 +440,12 @@ async function sendNtfy(sec, message) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// 予約中の休憩通知を取り消す（トレーニングを完了・破棄したとき）。失敗しても困らないので結果は見ない
+function cancelRestNtfy() {
+  if (data.settings.restMode !== 'ntfy') return;
+  fetch(`https://ntfy.sh/${data.settings.ntfyTopic}/${REST_SID}/delete`).catch(() => {});
 }
 
 function restLabel() {
@@ -1239,7 +1249,7 @@ const actions = {
     if (mode === 'ntfy') {
       const name = findExercise(e.exerciseId).name;
       const next = item && e.sets.length < item.sets ? `${name} ${e.sets.length + 1}セット目へ` : '次の種目へ';
-      sendNtfy(rest, `休憩終了 — ${next}`).then(ok => {
+      sendNtfy(rest, `休憩終了 — ${next}`, REST_SID).then(ok => {
         if (ok || !data.draft) return;
         data.draft.restFailed = true; // 失敗したら帯で知らせ、予備の「時計で起動」を使ってもらう
         save(); render();
@@ -1288,6 +1298,7 @@ const actions = {
   },
 
   finish() {
+    cancelRestNtfy();
     const d = data.draft;
     const entries = d.entries
       .filter(e => e.sets.length)
@@ -1306,6 +1317,7 @@ const actions = {
 
   discard(ds, skipConfirm) {
     if (!skipConfirm && !confirm('入力中の内容をすべて破棄しますか？')) return;
+    cancelRestNtfy();
     data.draft = null;
     save();
     ui.screen = 'home'; render();
