@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0f1115">
@@ -20,6 +20,10 @@
     --radius: 14px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* 連打でズームしない（ダブルタップ拡大を無効化。スクロールとピンチは使える） */
+  * { touch-action: manipulation; }
+  /* ボタンの長押し・連打で文字選択や拡大鏡が出ないようにする */
+  button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   /* iPhoneのホーム画面アプリで、下のタブが浮いて見える現象への対策 */
   html { min-height: calc(100% + env(safe-area-inset-top)); }
   html, body { margin: 0; background: var(--bg); color: var(--text); }
