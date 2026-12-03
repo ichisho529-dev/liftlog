@@ -20,6 +20,8 @@
     --radius: 14px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* iPhoneのホーム画面アプリで、下のタブが浮いて見える現象への対策 */
+  html { min-height: calc(100% + env(safe-area-inset-top)); }
   html, body { margin: 0; background: var(--bg); color: var(--text); }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
@@ -64,7 +66,8 @@
   .ex.done .ex-head .count { color: var(--ok); }
   .ex.open .ex-head { border-bottom: 1px solid var(--card2); }
   .prev { color: var(--sub); font-size: 13px; padding: 0 14px 10px; }
-  .ex.open .prev { padding-top: 10px; }
+  .ex.open .prev:first-of-type { padding-top: 10px; }
+  .prev.target { color: var(--text); padding-bottom: 2px; }
   .ex-body { padding: 0 14px 14px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .chip { min-height: 40px; padding: 0 12px; font-size: 15px; background: var(--card2); }
@@ -122,48 +125,69 @@
      起動のたびにこの内容を使う（過去の記録は消えない）。
    - id は記録と種目を結びつけるキー。一度使った id は変えないこと。
    - step は ± ボタンで増減する重量(kg)。
+   - 懸垂・ハンギングレッグレイズの重量は「追加の重り」（自重なら0）。
    ========================================================= */
 const DEFAULT_EXERCISES = [
-  { id: 'squat',      name: 'スクワット',           step: 2.5 },
-  { id: 'bench',      name: 'ベンチプレス',         step: 2.5 },
-  { id: 'deadlift',   name: 'デッドリフト',         step: 2.5 },
-  { id: 'ohp',        name: 'オーバーヘッドプレス', step: 1.25 },
-  { id: 'rdl',        name: 'ルーマニアンDL',       step: 2.5 },
-  { id: 'legpress',   name: 'レッグプレス',         step: 5 },
-  { id: 'incline_db', name: 'インクラインDBプレス', step: 2 },
-  { id: 'dips',       name: 'ディップス',           step: 2.5 },
-  { id: 'pullup',     name: '懸垂',                 step: 2.5 },
-  { id: 'row',        name: 'ベントオーバーロウ',   step: 2.5 },
-  { id: 'close_bench',name: 'ナローベンチ',         step: 2.5 },
-  { id: 'side_raise', name: 'サイドレイズ',         step: 1 },
-  { id: 'latpull',    name: 'ラットプルダウン',     step: 2.5 },
+  { id: 'bench',        name: 'ベンチプレス',               step: 2.5 },
+  { id: 'squat',        name: 'スクワット',                 step: 2.5 },
+  { id: 'deadlift',     name: 'デッドリフト',               step: 2.5 },
+  { id: 'ohp',          name: 'オーバーヘッドプレス',       step: 1.25 },
+  { id: 'cs_row',       name: 'チェストサポーテッドロウ',   step: 2 },
+  { id: 'incline_db',   name: 'インクラインDBプレス',       step: 2 },
+  { id: 'latpull',      name: 'ラットプルダウン',           step: 2.5 },
+  { id: 'side_raise',   name: 'サイドレイズ',               step: 1 },
+  { id: 'rdl',          name: 'ルーマニアンDL',             step: 2.5 },
+  { id: 'leg_curl',     name: 'レッグカール',               step: 2.5 },
+  { id: 'cable_crunch', name: 'ケーブルクランチ',           step: 2.5 },
+  { id: 'pullup',       name: '懸垂',                       step: 2.5 },
+  { id: 'cable_curl',   name: 'ケーブルカール',             step: 2.5 },
+  { id: 'pushdown',     name: 'プレスダウン',               step: 2.5 },
+  { id: 'bulgarian',    name: 'ブルガリアンスクワット',     step: 2 },
+  { id: 'leg_press',    name: 'レッグプレス',               step: 5 },
+  { id: 'hanging_lr',   name: 'ハンギングレッグレイズ',     step: 1 },
 ];
 
+/* メニュー（2026-12 合意版）
+   - kind: 'main' = 4日ローテーション（U1→L1→U2→L2）、'min' = 忙しい週の最低ライン
+   - repMin〜repMax: 目標の回数範囲。全セットで repMax に届いたら重量を上げる
+   - rpe: BIG3 の目標RPE（最初の2週間は 6〜7 で軽めに）
+   - startW: 記録が無いときの最初の重量。BIG3 は旧アプリの記録の約85% */
 const DEFAULT_TEMPLATES = [
-  { id: 'd1', name: 'Day1 スクワット', items: [
-    { exerciseId: 'squat', sets: 5, reps: 5 },
-    { exerciseId: 'rdl', sets: 3, reps: 8 },
-    { exerciseId: 'legpress', sets: 3, reps: 10 },
+  { id: 'u1', kind: 'main', name: 'U1 ベンチ', items: [
+    { exerciseId: 'bench',      sets: 3, repMin: 4,  repMax: 6,  rpe: '7–8', startW: 52.5 },
+    { exerciseId: 'cs_row',     sets: 3, repMin: 8,  repMax: 12, startW: 16 },
+    { exerciseId: 'incline_db', sets: 3, repMin: 8,  repMax: 12 },
+    { exerciseId: 'latpull',    sets: 3, repMin: 8,  repMax: 12 },
+    { exerciseId: 'side_raise', sets: 2, repMin: 12, repMax: 20 },
   ]},
-  { id: 'd2', name: 'Day2 ベンチ', items: [
-    { exerciseId: 'bench', sets: 5, reps: 5 },
-    { exerciseId: 'incline_db', sets: 3, reps: 10 },
-    { exerciseId: 'dips', sets: 3, reps: 10 },
+  { id: 'l1', kind: 'main', name: 'L1 スクワット', items: [
+    { exerciseId: 'squat',        sets: 3, repMin: 4,  repMax: 6,  rpe: '7–8', startW: 75 },
+    { exerciseId: 'rdl',          sets: 3, repMin: 6,  repMax: 10 },
+    { exerciseId: 'leg_curl',     sets: 2, repMin: 10, repMax: 15 },
+    { exerciseId: 'cable_crunch', sets: 3, repMin: 10, repMax: 15 },
   ]},
-  { id: 'd3', name: 'Day3 デッドリフト', items: [
-    { exerciseId: 'deadlift', sets: 3, reps: 5 },
-    { exerciseId: 'pullup', sets: 3, reps: 8 },
-    { exerciseId: 'row', sets: 3, reps: 8 },
+  { id: 'u2', kind: 'main', name: 'U2 OHP', items: [
+    { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8,  rpe: '7–8', startW: 32.5 },
+    { exerciseId: 'bench',      sets: 3, repMin: 8,  repMax: 10, rpe: '7–8', startW: 45 },
+    { exerciseId: 'pullup',     sets: 3, repMin: 6,  repMax: 10, startW: 0 },
+    { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
+    { exerciseId: 'pushdown',   sets: 2, repMin: 10, repMax: 15 },
   ]},
-  { id: 'd4', name: 'Day4 OHP', items: [
-    { exerciseId: 'ohp', sets: 4, reps: 6 },
-    { exerciseId: 'close_bench', sets: 3, reps: 8 },
-    { exerciseId: 'side_raise', sets: 3, reps: 15 },
+  { id: 'l2', kind: 'main', name: 'L2 デッドリフト', items: [
+    { exerciseId: 'deadlift',   sets: 3, repMin: 3,  repMax: 5,  rpe: '7–8', startW: 100 },
+    { exerciseId: 'bulgarian',  sets: 3, repMin: 8,  repMax: 12 },
+    { exerciseId: 'leg_press',  sets: 2, repMin: 10, repMax: 15 },
+    { exerciseId: 'hanging_lr', sets: 3, repMin: 8,  repMax: 15, startW: 0 },
   ]},
-  { id: 'd5', name: 'Day5 SQ+BP ボリューム', items: [
-    { exerciseId: 'squat', sets: 3, reps: 8 },
-    { exerciseId: 'bench', sets: 3, reps: 8 },
-    { exerciseId: 'latpull', sets: 3, reps: 10 },
+  { id: 'x', kind: 'min', name: '最低ライン X', items: [
+    { exerciseId: 'squat',  sets: 3, repMin: 4, repMax: 6,  rpe: '7–8', startW: 75 },
+    { exerciseId: 'bench',  sets: 3, repMin: 4, repMax: 6,  rpe: '7–8', startW: 52.5 },
+    { exerciseId: 'cs_row', sets: 3, repMin: 8, repMax: 12, startW: 16 },
+  ]},
+  { id: 'y', kind: 'min', name: '最低ライン Y', items: [
+    { exerciseId: 'deadlift', sets: 2, repMin: 3, repMax: 5,  rpe: '7–8', startW: 100 },
+    { exerciseId: 'ohp',      sets: 3, repMin: 5, repMax: 8,  rpe: '7–8', startW: 32.5 },
+    { exerciseId: 'latpull',  sets: 3, repMin: 8, repMax: 12 },
   ]},
 ];
 
@@ -260,12 +284,20 @@ function setsText(sets) {
   return sets.map(s => `${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}`).join(', ');
 }
 
-// 前回やったDayの次を提案する
+function mainTemplates() { return data.templates.filter(t => t.kind === 'main'); }
+function minTemplates() { return data.templates.filter(t => t.kind === 'min'); }
+
+// 4日ローテーションの「次」を提案する。最低ライン(X/Y)はローテーションを進めない
 function nextTemplateId() {
-  const last = sortedSessions()[0];
-  if (!last) return data.templates[0].id;
-  const i = data.templates.findIndex(t => t.id === last.templateId);
-  return data.templates[(i + 1) % data.templates.length].id;
+  const mains = mainTemplates();
+  const last = sortedSessions().find(s => mains.some(t => t.id === s.templateId));
+  if (!last) return mains[0].id;
+  const i = mains.findIndex(t => t.id === last.templateId);
+  return mains[(i + 1) % mains.length].id;
+}
+
+function targetText(item) {
+  return `${item.sets}×${item.repMin}–${item.repMax}回${item.rpe ? ' @RPE' + item.rpe : ''}`;
 }
 
 function daysSince(isoDateTime) {
@@ -342,7 +374,13 @@ function renderHome() {
   }
 
   html += `<h2>ほかのDayで始める</h2><div class="grid">`;
-  for (const t of data.templates) {
+  for (const t of mainTemplates()) {
+    html += `<button data-action="start" data-id="${t.id}">${esc(t.name)}</button>`;
+  }
+  html += `</div>`;
+
+  html += `<h2>忙しい週（最低ライン）</h2><div class="sub" style="margin:-4px 0 8px">やっても4日の順番は進みません</div><div class="grid">`;
+  for (const t of minTemplates()) {
     html += `<button data-action="start" data-id="${t.id}">${esc(t.name)}</button>`;
   }
   html += `</div>`;
@@ -366,12 +404,13 @@ function renderSession() {
     const done = target && e.sets.length >= target.sets;
     const prev = lastRecordOf(e.exerciseId);
     const prevText = prev ? `前回 ${fmtDate(prev.date)}：${setsText(prev.sets)}` : '前回の記録なし';
-    const countText = target ? `${e.sets.length}/${target.sets}セット（目標${target.reps}回）` : `${e.sets.length}セット`;
+    const countText = target ? `${e.sets.length}/${target.sets}セット` : `${e.sets.length}セット`;
 
     html += `<section class="card ex ${open ? 'open' : ''} ${done ? 'done' : ''}" id="ex-${i}">
       <button class="ex-head" data-action="openEx" data-i="${i}">
         <span class="name">${esc(ex.name)}</span><span class="count">${countText}</span>
       </button>
+      ${target ? `<div class="prev target">目標 ${esc(targetText(target))}</div>` : ''}
       <div class="prev">${esc(prevText)}</div>`;
 
     if (open) {
@@ -474,8 +513,8 @@ const actions = {
         const first = prev ? prev.sets[0] : null;
         return {
           exerciseId: it.exerciseId, note: '', sets: [],
-          // 入力欄の初期値：前回の1セット目。無ければ 20kg×目標回数
-          input: { w: first ? first.w : 20, r: first ? first.r : it.reps, rpe: '' },
+          // 入力欄の初期値：前回の1セット目。無ければメニューの startW（未設定なら0）× 目標回数の下限
+          input: { w: first ? first.w : (it.startW ?? 0), r: first ? first.r : it.repMin, rpe: '' },
         };
       }),
     };
