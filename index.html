@@ -220,7 +220,7 @@ const DEFAULT_TEMPLATES = [
   ]},
   { id: 'u2', kind: 'main', name: 'U2 OHP', items: [
     { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8 },
-    { exerciseId: 'bench',      sets: 3, repMin: 8,  repMax: 10 },
+    { exerciseId: 'bench',      sets: 3, repMin: 8,  repMax: 10, rest: 180 },
     { exerciseId: 'pullup',     sets: 3, repMin: 6,  repMax: 10, startW: 0 },
     { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
     { exerciseId: 'pushdown',   sets: 2, repMin: 10, repMax: 15 },
@@ -713,6 +713,8 @@ function exerciseOptions(selected) {
   return data.exercises.map(e => `<option value="${e.id}" ${e.id === selected ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
 }
 
+function fmtRest(sec) { return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
+
 function miniStepper(i, f, v) {
   return `<span class="mini"><button data-action="menuStep" data-i="${i}" data-f="${f}" data-d="-1">−</button><b>${v}</b><button data-action="menuStep" data-i="${i}" data-f="${f}" data-d="1">+</button></span>`;
 }
@@ -726,7 +728,10 @@ function renderMenuEdit() {
       <select data-menu="exercise" data-i="${i}">${exerciseOptions(it.exerciseId)}</select>
       <div class="menu-row"><span>セット</span>${miniStepper(i, 'sets', it.sets)}</div>
       <div class="menu-row"><span>回数</span>${miniStepper(i, 'repMin', it.repMin)}<span>〜</span>${miniStepper(i, 'repMax', it.repMax)}</div>
-      <div class="sub" style="font-size:12px">${isHeavy(it) ? '重い種目：休憩3分・余力2〜3回・推定1RM' : '補助種目：休憩2分'}</div>
+      <div class="menu-row"><span>休憩</span>
+        <span class="mini"><button data-action="menuRest" data-i="${i}" data-d="-30">−</button><b>${fmtRest(restSeconds(it))}</b><button data-action="menuRest" data-i="${i}" data-d="30">+</button></span>
+        ${it.rest != null ? `<button class="chip" data-action="menuRestAuto" data-i="${i}">自動に戻す</button>` : '<span class="sub" style="font-size:12px">自動</span>'}</div>
+      <div class="sub" style="font-size:12px">${isHeavy(it) ? '重い種目：余力2〜3回・推定1RM（自動の休憩は3分）' : '補助種目（自動の休憩は2分）'}</div>
       <div class="row" style="margin-top:8px">
         <button data-action="menuMove" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button data-action="menuMove" data-i="${i}" data-d="1" ${i === t.items.length - 1 ? 'disabled' : ''}>↓</button>
@@ -1191,6 +1196,20 @@ const actions = {
     if (ds.f === 'repMin' && (v < 1 || v > it.repMax)) return;
     if (ds.f === 'repMax' && (v < it.repMin || v > 30)) return;
     it[ds.f] = v;
+    save(); render();
+  },
+
+  // 休憩は30秒刻み、1〜5分
+  menuRest(ds) {
+    const it = editableItems()[ds.i];
+    const v = restSeconds(it) + Number(ds.d);
+    if (v < 60 || v > 300) return;
+    it.rest = v;
+    save(); render();
+  },
+
+  menuRestAuto(ds) {
+    delete editableItems()[ds.i].rest;
     save(); render();
   },
 
