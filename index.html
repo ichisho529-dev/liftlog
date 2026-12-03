@@ -1037,7 +1037,9 @@ function renderSettings() {
     <h2>バックアップ</h2>
     <div class="card">
       <div class="sub" style="margin-bottom:10px">記録 ${data.sessions.length}件 ／ 最終バックアップ: ${lastText}</div>
-      <button class="primary block" data-action="export">JSONをエクスポート</button>
+      <button class="primary block" data-action="export">バックアップを保存</button>
+      <div class="sub" style="font-size:13px;margin:6px 0 2px">共有メニューから「"ファイル"に保存」→ iCloud Drive を選ぶと、機種変更しても残ります。</div>
+      <div class="sub" style="font-size:13px">データ保護：${ui.persisted === true ? '有効（自動で消されにくい）' : ui.persisted === false ? '未許可（バックアップをこまめに）' : '確認中'}</div>
       <div style="height:8px"></div>
       <button class="block" data-action="importPick">JSONからインポート（上書き）</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
@@ -1329,16 +1331,28 @@ const actions = {
     toast(`${name} を作りました。「種目を追加」から選べます`);
   },
 
-  export() {
-    data.lastExportAt = new Date().toISOString();
-    save();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  // iPhoneでは共有シートを開いて「ファイル」やiCloud Driveに保存してもらう（ダウンロード方式は保存先が分かりにくいため）
+  async export() {
+    const { exercises, templates, ...rest } = data;
+    const name = `liftlog-${today()}.json`;
+    const json = JSON.stringify(rest, null, 2);
+    const file = new File([json], name, { type: 'application/json' });
+    const markDone = () => { data.lastExportAt = new Date().toISOString(); save(); render(); toast('バックアップしました'); };
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: name });
+        markDone();
+      } catch (e) {
+        if (e.name !== 'AbortError') toast('共有できませんでした: ' + e.message); // キャンセルは何もしない
+      }
+      return;
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `liftlog-${today()}.json`;
+    a.href = URL.createObjectURL(file);
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    render();
+    markDone();
   },
 
   importPick() { document.getElementById('importFile').click(); },
@@ -1415,6 +1429,15 @@ document.addEventListener('change', ev => {
 });
 
 render();
+
+// 保存データを「自動で消さないで」とブラウザに頼む（容量不足のときに消されにくくなる）
+(async () => {
+  try {
+    if (!navigator.storage?.persist) { ui.persisted = false; return; }
+    ui.persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+  } catch (e) { ui.persisted = false; }
+  if (ui.screen === 'settings') render();
+})();
 
 // オフライン起動用（https で公開したときだけ有効。手元でファイルを直接開いたときは何もしない）
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
