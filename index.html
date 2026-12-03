@@ -53,6 +53,14 @@
   .next-btn .label { font-size: 13px; opacity: .8; }
   .next-btn .title { font-size: 22px; font-weight: 800; }
   .next-btn .items { font-size: 13px; opacity: .85; margin-top: 2px; }
+  .week-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; margin-bottom: 10px; }
+  .week-head b { font-size: 26px; }
+  .week-head b.goal { color: var(--ok); }
+  .days { display: flex; justify-content: space-between; }
+  .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--sub); }
+  .dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--card2); }
+  .dot.on { background: var(--accent); border-color: var(--accent); }
+  .dot.today { border-color: var(--text); }
   .warn { background: #3a2a12; color: #ffc27a; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
 
   /* セッション入力 */
@@ -201,6 +209,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
+const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
 
@@ -239,11 +248,25 @@ function save() {
    ========================================================= */
 function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-function today() {
-  const d = new Date();
+function isoDate(d) {
   const p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+function today() { return isoDate(new Date()); }
+
+// 今週（weeksAgo=1 なら先週）の月曜〜日曜の日付文字列7つ
+function weekDates(weeksAgo = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - weeksAgo * 7); // その週の月曜
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(d);
+    x.setDate(d.getDate() + i);
+    return isoDate(x);
+  });
+}
+
+// ジムに行った日の集合（同じ日に2回記録しても1日）
+function trainedDates() { return new Set(data.sessions.map(s => s.date)); }
 
 function fmtDate(iso) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -349,6 +372,7 @@ function renderTabs() {
 
 function renderHome() {
   let html = `<h1>LiftLog</h1>`;
+  html += renderWeek();
 
   const days = daysSince(data.lastExportAt);
   if (data.sessions.length >= 3 && (days === null || days >= 7)) {
@@ -390,6 +414,26 @@ function renderHome() {
     html += `<h2>前回</h2><div class="card">${fmtDate(last.date)}　${esc(findTemplate(last.templateId).name)}</div>`;
   }
   return html;
+}
+
+// 今週の回数と、月〜日の丸（行った日は塗りつぶし）
+function renderWeek() {
+  const done = trainedDates();
+  const week = weekDates(0);
+  const count = week.filter(d => done.has(d)).length;
+  const lastCount = weekDates(1).filter(d => done.has(d)).length;
+  const t = today();
+  const dots = week.map((d, i) => {
+    const cls = (done.has(d) ? 'on' : '') + (d === t ? ' today' : '');
+    return `<div class="day"><span class="dot ${cls}"></span>${'月火水木金土日'[i]}</div>`;
+  }).join('');
+  return `<div class="card week">
+    <div class="week-head">
+      <span>今週 <b class="${count >= WEEKLY_GOAL ? 'goal' : ''}">${count}</b>/${WEEKLY_GOAL}回</span>
+      <span class="sub">先週 ${lastCount}回</span>
+    </div>
+    <div class="days">${dots}</div>
+  </div>`;
 }
 
 function renderSession() {
