@@ -41,6 +41,7 @@
   }
   button:active { opacity: .7; }
   .primary { background: var(--accent); color: #111; font-weight: 700; }
+  button:disabled { opacity: .3; }
   .danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
   .block { display: block; width: 100%; }
   .big { min-height: 64px; font-size: 19px; }
@@ -76,6 +77,13 @@
   .vol-bar > div { height: 100%; background: var(--sub); border-radius: 5px; }
   .vol-bar > div.full { background: var(--ok); }
   .vol-num { text-align: right; font-variant-numeric: tabular-nums; color: var(--sub); }
+  .menu-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 15px; }
+  .menu-row > span:first-child { width: 3.5em; color: var(--sub); }
+  .mini { display: inline-flex; align-items: center; gap: 6px; }
+  .mini button { width: 44px; min-height: 44px; padding: 0; font-size: 20px; font-weight: 700; }
+  .mini b { min-width: 1.6em; text-align: center; font-size: 18px; }
+  .wrap-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .wrap-row button { flex: none; min-height: 40px; padding: 0 12px; }
   .graph { width: 100%; height: auto; display: block; }
   .graph-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); margin-top: 4px; }
   .bw-row > div { flex: 1; }
@@ -193,43 +201,44 @@ const DEFAULT_EXERCISES = [
 /* メニュー（2026-12 合意版）
    - kind: 'main' = 4日ローテーション（U1→L1→U2→L2）、'min' = 忙しい週の最低ライン
    - repMin〜repMax: 目標の回数範囲。全セットで repMax に届いたら重量を上げる
-   - rpe: BIG3 の目標RPE（最初の2週間は 6〜7 で軽めに）
+   - 回数の上限が8回以下の種目は「重い種目」として扱う（isHeavy）：休憩3分・目標 余力2〜3回・推定1RMの対象
+   - ここは初期メニュー。設定の「メニュー編集」で変えると data.customTemplates に保存され、そちらが使われる
    - startW: 記録が無いときの最初の重量 */
 const DEFAULT_TEMPLATES = [
   { id: 'u1', kind: 'main', name: 'U1 ベンチ', items: [
-    { exerciseId: 'bench',      sets: 3, repMin: 4,  repMax: 6,  rpe: '7–8' },
+    { exerciseId: 'bench',      sets: 3, repMin: 4,  repMax: 6 },
     { exerciseId: 'cs_row',     sets: 3, repMin: 8,  repMax: 12 },
     { exerciseId: 'incline_db', sets: 3, repMin: 8,  repMax: 12 },
     { exerciseId: 'latpull',    sets: 3, repMin: 8,  repMax: 12 },
     { exerciseId: 'side_raise', sets: 2, repMin: 12, repMax: 20 },
   ]},
   { id: 'l1', kind: 'main', name: 'L1 スクワット', items: [
-    { exerciseId: 'squat',        sets: 3, repMin: 4,  repMax: 6,  rpe: '7–8' },
+    { exerciseId: 'squat',        sets: 3, repMin: 4,  repMax: 6 },
     { exerciseId: 'rdl',          sets: 3, repMin: 6,  repMax: 10 },
     { exerciseId: 'leg_curl',     sets: 2, repMin: 10, repMax: 15 },
     { exerciseId: 'cable_crunch', sets: 3, repMin: 10, repMax: 15 },
   ]},
   { id: 'u2', kind: 'main', name: 'U2 OHP', items: [
-    { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8,  rpe: '7–8' },
-    { exerciseId: 'bench',      sets: 3, repMin: 8,  repMax: 10, rpe: '7–8' },
+    { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8 },
+    { exerciseId: 'bench',      sets: 3, repMin: 8,  repMax: 10 },
     { exerciseId: 'pullup',     sets: 3, repMin: 6,  repMax: 10, startW: 0 },
     { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
     { exerciseId: 'pushdown',   sets: 2, repMin: 10, repMax: 15 },
   ]},
   { id: 'l2', kind: 'main', name: 'L2 デッドリフト', items: [
-    { exerciseId: 'deadlift',   sets: 3, repMin: 3,  repMax: 5,  rpe: '7–8' },
+    { exerciseId: 'deadlift',   sets: 3, repMin: 3,  repMax: 5 },
     { exerciseId: 'bulgarian',  sets: 3, repMin: 8,  repMax: 12 },
     { exerciseId: 'leg_press',  sets: 2, repMin: 10, repMax: 15 },
     { exerciseId: 'hanging_lr', sets: 3, repMin: 8,  repMax: 15, startW: 0 },
   ]},
   { id: 'x', kind: 'min', name: '最低ライン X', items: [
-    { exerciseId: 'squat',  sets: 3, repMin: 4, repMax: 6,  rpe: '7–8' },
-    { exerciseId: 'bench',  sets: 3, repMin: 4, repMax: 6,  rpe: '7–8' },
+    { exerciseId: 'squat',  sets: 3, repMin: 4, repMax: 6 },
+    { exerciseId: 'bench',  sets: 3, repMin: 4, repMax: 6 },
     { exerciseId: 'cs_row', sets: 3, repMin: 8, repMax: 12 },
   ]},
   { id: 'y', kind: 'min', name: '最低ライン Y', items: [
-    { exerciseId: 'deadlift', sets: 2, repMin: 3, repMax: 5,  rpe: '7–8' },
-    { exerciseId: 'ohp',      sets: 3, repMin: 5, repMax: 8,  rpe: '7–8' },
+    { exerciseId: 'deadlift', sets: 2, repMin: 3, repMax: 5 },
+    { exerciseId: 'ohp',      sets: 3, repMin: 5, repMax: 8 },
     { exerciseId: 'latpull',  sets: 3, repMin: 8, repMax: 12 },
   ]},
 ];
@@ -252,8 +261,9 @@ const DATA_VERSION = 1;
 
 function createInitialData() {
   // body: 体重・体脂肪 [{ date, weight, bodyFat }]（1日1件。体重は家の体重計、体脂肪は量れた日だけ）
+  // customTemplates: 編集したメニュー（null＝初期メニューを使う）／customExercises: 自分で作った種目
   return { version: DATA_VERSION, exercises: [], templates: [], sessions: [], body: [], draft: null, lastExportAt: null,
-           settings: defaultSettings() };
+           customTemplates: null, customExercises: [], settings: defaultSettings() };
 }
 
 // restMode: 'ntfy'（通知アプリに予約送信）| 'shortcut'（時計タイマー）| 'off'
@@ -280,15 +290,24 @@ function load() {
       alert('保存データが読み込めませんでした。新しいデータで始めます。');
     }
   }
-  // MVPではメニューは常にコードの定義を使う
-  d.exercises = DEFAULT_EXERCISES;
-  d.templates = DEFAULT_TEMPLATES;
+  return applyMenu(d);
+}
+
+function clone(x) { return JSON.parse(JSON.stringify(x)); }
+
+// 実際に使う種目とメニューを組み立てる（初期の定義＋自分の編集）
+function applyMenu(d) {
+  d.customExercises = d.customExercises || [];
+  d.exercises = DEFAULT_EXERCISES.concat(d.customExercises);
+  d.templates = d.customTemplates || clone(DEFAULT_TEMPLATES);
   return d;
 }
 
 function save() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    // exercises / templates は起動時に組み立て直すので保存しない
+    const { exercises, templates, ...rest } = data;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(rest));
   } catch (e) {
     alert('保存に失敗しました: ' + e.message);
   }
@@ -377,7 +396,8 @@ function lastRecordOf(exerciseId, item) {
      根拠：3分休憩は1分より筋力・筋肥大が上（Schoenfeld 2016）、90秒超では筋肥大に明確な差なし（Singer 2024）
    - iPhoneのWebアプリはバイブ不可・バックグラウンドでタイマーが止まるため、
      「ショートカット」App経由で時計アプリのタイマーを起動する */
-function restSeconds(item) { return item?.rest ?? (item?.rpe ? 180 : 120); }
+function isHeavy(item) { return !!item && item.repMax <= 8; }
+function restSeconds(item) { return item?.rest ?? (isHeavy(item) ? 180 : 120); }
 
 // 予備：「ショートカット」App経由で時計のタイマーを起動
 function startClockTimer(sec) {
@@ -447,7 +467,7 @@ function nextTemplateId() {
 
 function targetText(item) {
   // 目標RPE7〜8 ＝ 限界まであと2〜3回残す
-  return `${item.sets}×${item.repMin}–${item.repMax}回${item.rpe ? '（余力2〜3回）' : ''}`;
+  return `${item.sets}×${item.repMin}–${item.repMax}回${isHeavy(item) ? '（余力2〜3回）' : ''}`;
 }
 
 function daysSince(isoDateTime) {
@@ -492,14 +512,16 @@ function firstUnfinishedIndex() {
    ========================================================= */
 function render() {
   if (ui.screen === 'session' && !data.draft) ui.screen = 'home';
-  const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings, body: renderBody, strength: renderStrength };
+  const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings, body: renderBody, strength: renderStrength,
+                    menu: renderMenu, menuEdit: renderMenuEdit, newEx: renderNewEx };
   document.getElementById('app').innerHTML = screens[ui.screen]();
   document.getElementById('tabs').innerHTML = renderTabs();
 }
 
 function renderTabs() {
   const tab = (to, label) => {
-    const active = ui.screen === to || (to === 'home' && ['session', 'body', 'strength'].includes(ui.screen)) || (to === 'history' && ui.screen === 'detail');
+    const active = ui.screen === to || (to === 'home' && ['session', 'body', 'strength'].includes(ui.screen)) || (to === 'history' && ui.screen === 'detail')
+      || (to === 'settings' && ['menu', 'menuEdit', 'newEx'].includes(ui.screen));
     return `<button class="${active ? 'active' : ''}" data-action="nav" data-to="${to}">${label}</button>`;
   };
   return tab('home', 'ホーム') + tab('history', '履歴') + tab('settings', '設定');
@@ -515,7 +537,7 @@ function e1rmExerciseIds() {
   const ids = [];
   for (const t of mainTemplates())
     for (const it of t.items)
-      if (it.repMax <= 8 && !ids.includes(it.exerciseId)) ids.push(it.exerciseId);
+      if (isHeavy(it) && !ids.includes(it.exerciseId)) ids.push(it.exerciseId);
   return ids;
 }
 
@@ -622,8 +644,10 @@ const MUSCLE_MAP = {
   hanging_lr:   { 腹: 1 },
 };
 
+function musclesOf(id) { return MUSCLE_MAP[id] || findExercise(id).muscles || {}; }
+
 function addMuscleSets(total, exerciseId, nSets) {
-  for (const [m, k] of Object.entries(MUSCLE_MAP[exerciseId] || {})) total[m] += k * nSets;
+  for (const [m, k] of Object.entries(musclesOf(exerciseId))) total[m] += k * nSets;
 }
 function emptyMuscleTotals() { return Object.fromEntries(MUSCLES.map(m => [m, 0])); }
 
@@ -657,6 +681,77 @@ function renderVolumeSummary() {
   }).join('');
   return `<div class="card"><div class="sub" style="margin-bottom:6px">今週のセット数（実績 / 予定）</div>${rows}
     <div class="sub" style="font-size:12px;margin-top:4px">補助的に使う部位は0.5セットで計算</div></div>`;
+}
+
+/* メニュー編集
+   - 入力途中のトレーニングがあるときは編集しない（入力画面はメニューの並び順で種目を対応させているため）
+   - 最初に編集した時点で、今のメニューを自分用（customTemplates）にする */
+// 編集の前に、今のメニューを自分用にする（初回だけ）
+function editableItems() {
+  if (!data.customTemplates) data.customTemplates = data.templates;
+  return findTemplate(ui.editId).items;
+}
+function applyMenuExercises() { data.exercises = DEFAULT_EXERCISES.concat(data.customExercises); }
+
+function backBtn(to, label) { return `<button data-action="nav" data-to="${to}">‹ ${label}</button>`; }
+
+function renderMenu() {
+  let html = backBtn('settings', '設定') + `<h1>メニュー編集</h1>`;
+  if (data.draft) return html + `<div class="warn">入力途中のトレーニングがあります。完了（または破棄）してから編集してください。</div>`;
+  html += `<div class="sub" style="margin:-8px 0 12px">回数の上限が8回以下の種目は「重い種目」になり、休憩3分・目標 余力2〜3回・推定1RMの対象になります。</div>`;
+  for (const t of data.templates) {
+    html += `<button class="list-item" data-action="editTemplate" data-id="${t.id}">
+      <div class="t">${esc(t.name)}</div>
+      <div class="sub">${t.items.map(it => esc(findExercise(it.exerciseId).name)).join(' / ')}</div></button>`;
+  }
+  html += `<div style="height:12px"></div><button class="block" data-action="openNewEx" data-back="menu">新しい種目を作る</button>`;
+  if (data.customTemplates) html += `<div style="height:8px"></div><button class="danger block" data-action="resetMenu">初期メニューに戻す</button>`;
+  return html;
+}
+
+function exerciseOptions(selected) {
+  return data.exercises.map(e => `<option value="${e.id}" ${e.id === selected ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
+}
+
+function miniStepper(i, f, v) {
+  return `<span class="mini"><button data-action="menuStep" data-i="${i}" data-f="${f}" data-d="-1">−</button><b>${v}</b><button data-action="menuStep" data-i="${i}" data-f="${f}" data-d="1">+</button></span>`;
+}
+
+function renderMenuEdit() {
+  const t = findTemplate(ui.editId);
+  if (data.draft) return renderMenu();
+  let html = backBtn('menu', 'メニュー一覧') + `<h1>${esc(t.name)}</h1>`;
+  t.items.forEach((it, i) => {
+    html += `<div class="card">
+      <select data-menu="exercise" data-i="${i}">${exerciseOptions(it.exerciseId)}</select>
+      <div class="menu-row"><span>セット</span>${miniStepper(i, 'sets', it.sets)}</div>
+      <div class="menu-row"><span>回数</span>${miniStepper(i, 'repMin', it.repMin)}<span>〜</span>${miniStepper(i, 'repMax', it.repMax)}</div>
+      <div class="sub" style="font-size:12px">${isHeavy(it) ? '重い種目：休憩3分・余力2〜3回・推定1RM' : '補助種目：休憩2分'}</div>
+      <div class="row" style="margin-top:8px">
+        <button data-action="menuMove" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button data-action="menuMove" data-i="${i}" data-d="1" ${i === t.items.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="danger" data-action="menuDelete" data-i="${i}">削除</button>
+      </div></div>`;
+  });
+  html += `<h2>種目を追加</h2><div class="card">
+      <select id="addExSelect">${exerciseOptions(null)}</select>
+      <button class="primary block" style="margin-top:8px" data-action="menuAdd">追加（3セット×8〜12回）</button>
+      <div style="height:8px"></div>
+      <button class="block" data-action="openNewEx" data-back="menuEdit">リストにない種目を作る</button></div>`;
+  return html;
+}
+
+function renderNewEx() {
+  const n = ui.newEx;
+  const chip = (action, v, on) => `<button class="${on ? 'primary' : ''}" data-action="${action}" data-v="${v}">${v}</button>`;
+  return backBtn(n.back, '戻る') + `<h1>新しい種目</h1>
+    <div class="card">
+      <div class="stepper"><label>名前</label><input id="newExName" class="field" value="${esc(n.name)}" placeholder="例：ペックデック"></div>
+      <div class="stepper"><label>重量の刻み (kg)</label><div class="wrap-row">${[1, 1.25, 2, 2.5, 5].map(v => chip('newExStep', v, n.step === v)).join('')}</div></div>
+      <div class="stepper"><label>主に鍛える部位（1セットで数える）</label><div class="wrap-row">${MUSCLES.map(m => chip('newExMain', m, n.main === m)).join('')}</div></div>
+      <div class="stepper"><label>補助的に使う部位（0.5セット・なくても可）</label><div class="wrap-row">${MUSCLES.filter(m => m !== n.main).map(m => chip('newExSub', m, n.subs.includes(m))).join('')}</div></div>
+      <button class="primary block big" data-action="createExercise">作成</button>
+    </div>`;
 }
 
 function renderHome() {
@@ -926,7 +1021,7 @@ function renderSettings() {
       <button class="block" data-action="testTimer">時計テスト（10秒）</button>
     </div>
     <h2>メニュー</h2>
-    <div class="card sub">メニューは index.html 冒頭の DEFAULT_TEMPLATES で定義しています。編集画面は次のステップで追加予定です。</div>`;
+    <button class="block" data-action="nav" data-to="menu">メニュー編集${data.customTemplates ? '（編集済み）' : ''}</button>`;
 }
 
 /* =========================================================
@@ -1087,6 +1182,72 @@ const actions = {
     ui.screen = 'history'; render();
   },
 
+  editTemplate(ds) { ui.editId = ds.id; ui.screen = 'menuEdit'; render(); window.scrollTo(0, 0); },
+
+  menuStep(ds) {
+    const it = editableItems()[ds.i];
+    const v = it[ds.f] + Number(ds.d);
+    if (ds.f === 'sets' && (v < 1 || v > 10)) return;
+    if (ds.f === 'repMin' && (v < 1 || v > it.repMax)) return;
+    if (ds.f === 'repMax' && (v < it.repMin || v > 30)) return;
+    it[ds.f] = v;
+    save(); render();
+  },
+
+  menuMove(ds) {
+    const items = editableItems(), i = Number(ds.i), j = i + Number(ds.d);
+    if (j < 0 || j >= items.length) return;
+    [items[i], items[j]] = [items[j], items[i]];
+    save(); render();
+  },
+
+  menuDelete(ds) {
+    const items = editableItems();
+    if (items.length <= 1) { toast('最後の1種目は削除できません'); return; }
+    if (!confirm(`${findExercise(items[ds.i].exerciseId).name} をこのDayから外しますか？（過去の記録は残ります）`)) return;
+    items.splice(Number(ds.i), 1);
+    save(); render();
+  },
+
+  menuAdd() {
+    const id = document.getElementById('addExSelect').value;
+    editableItems().push({ exerciseId: id, sets: 3, repMin: 8, repMax: 12 });
+    save(); render(); toast(`${findExercise(id).name} を追加しました`);
+  },
+
+  resetMenu() {
+    if (!confirm('メニューを初期の内容に戻しますか？（過去の記録と自作の種目は残ります）')) return;
+    data.customTemplates = null;
+    applyMenu(data);
+    save(); render(); toast('初期メニューに戻しました');
+  },
+
+  openNewEx(ds) {
+    ui.newEx = { back: ds.back, name: '', step: 2.5, main: '胸', subs: [] };
+    ui.screen = 'newEx'; render(); window.scrollTo(0, 0);
+  },
+  newExStep(ds) { ui.newEx.step = Number(ds.v); render(); },
+  newExMain(ds) { ui.newEx.main = ds.v; ui.newEx.subs = ui.newEx.subs.filter(m => m !== ds.v); render(); },
+  newExSub(ds) {
+    const s = ui.newEx.subs;
+    ui.newEx.subs = s.includes(ds.v) ? s.filter(m => m !== ds.v) : s.concat(ds.v);
+    render();
+  },
+
+  createExercise() {
+    const n = ui.newEx;
+    const name = n.name.trim();
+    if (!name) { toast('名前を入れてください'); return; }
+    if (data.exercises.some(e => e.name === name)) { toast('同じ名前の種目があります'); return; }
+    const muscles = { [n.main]: 1 };
+    for (const m of n.subs) muscles[m] = 0.5;
+    data.customExercises.push({ id: 'c_' + Date.now().toString(36), name, step: n.step, muscles });
+    applyMenuExercises();
+    save();
+    ui.screen = n.back; render();
+    toast(`${name} を作りました。「種目を追加」から選べます`);
+  },
+
   export() {
     data.lastExportAt = new Date().toISOString();
     save();
@@ -1129,7 +1290,8 @@ function importFromFile(file) {
     try { d = JSON.parse(reader.result); } catch (e) { alert('JSONとして読めませんでした'); return; }
     if (d.version !== DATA_VERSION || !Array.isArray(d.sessions)) { alert('LiftLogのデータではないようです'); return; }
     if (!confirm(`${d.sessions.length}件の記録で、今のデータを上書きします。よろしいですか？`)) return;
-    data = Object.assign(createInitialData(), d, { exercises: DEFAULT_EXERCISES, templates: DEFAULT_TEMPLATES });
+    data = applyMenu(Object.assign(createInitialData(), d));
+    data.settings = Object.assign(defaultSettings(), data.settings);
     save();
     ui.screen = 'home'; render();
     toast('インポートしました');
@@ -1148,6 +1310,7 @@ document.addEventListener('click', ev => {
 // 文字入力は再描画しない（再描画するとキーボードが閉じるため）。値の保存だけする
 document.addEventListener('input', ev => {
   const el = ev.target;
+  if (el.id === 'newExName') { ui.newEx.name = el.value; return; }
   const f = el.dataset.field;
   if (!f || !data.draft) return;
   if (f === 'sessionNote') data.draft.note = el.value;
@@ -1158,6 +1321,12 @@ document.addEventListener('input', ev => {
 
 document.addEventListener('change', ev => {
   if (ev.target.id === 'importFile' && ev.target.files[0]) importFromFile(ev.target.files[0]);
+  if (ev.target.dataset.menu === 'exercise') {
+    const it = editableItems()[ev.target.dataset.i];
+    it.exerciseId = ev.target.value;
+    delete it.startW; // 開始重量は種目ごとの値なので、入れ替えたら消す（前回の記録が無ければ0から）
+    save(); render();
+  }
   if (ev.target.id === 'shortcutName') {
     data.settings.shortcutName = ev.target.value.trim() || 'LiftLog Timer';
     save(); toast('保存しました');
