@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f1115">
+<title>LiftLog</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #1a1d24;
+    --card2: #242833;
+    --text: #eef0f4;
+    --sub: #8b92a3;
+    --accent: #ff7a1a;
+    --danger: #e5484d;
+    --ok: #30a46c;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    font-size: 16px;
+    padding: env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom));
+  }
+  main { padding: 16px; max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 4px 0 12px; }
+  h2 { font-size: 15px; color: var(--sub); margin: 24px 0 8px; font-weight: 600; }
+  .sub { color: var(--sub); font-size: 14px; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+
+  button {
+    font: inherit; color: var(--text); background: var(--card2);
+    border: none; border-radius: 12px; min-height: 52px; padding: 0 16px;
+    cursor: pointer;
+  }
+  button:active { opacity: .7; }
+  .primary { background: var(--accent); color: #111; font-weight: 700; }
+  .danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  .block { display: block; width: 100%; }
+  .big { min-height: 64px; font-size: 19px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* ホーム */
+  .next-btn { text-align: left; padding: 14px 16px; min-height: 88px; }
+  .next-btn .label { font-size: 13px; opacity: .8; }
+  .next-btn .title { font-size: 22px; font-weight: 800; }
+  .next-btn .items { font-size: 13px; opacity: .85; margin-top: 2px; }
+  .warn { background: #3a2a12; color: #ffc27a; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+
+  /* セッション入力 */
+  .ex { padding: 0; overflow: hidden; }
+  .ex-head {
+    display: flex; justify-content: space-between; align-items: center;
+    width: 100%; background: transparent; border-radius: 0; padding: 0 14px; min-height: 56px;
+  }
+  .ex-head .name { font-size: 18px; font-weight: 700; }
+  .ex-head .count { color: var(--sub); font-size: 14px; }
+  .ex.done .ex-head .count { color: var(--ok); }
+  .ex.open .ex-head { border-bottom: 1px solid var(--card2); }
+  .prev { color: var(--sub); font-size: 13px; padding: 0 14px 10px; }
+  .ex.open .prev { padding-top: 10px; }
+  .ex-body { padding: 0 14px 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .chip { min-height: 40px; padding: 0 12px; font-size: 15px; background: var(--card2); }
+  .chip b { color: var(--accent); margin-right: 4px; }
+  .stepper { margin-bottom: 10px; }
+  .stepper label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 4px; }
+  .stepper .ctrl { display: flex; gap: 8px; }
+  .stepper .ctrl button { width: 72px; flex: none; font-size: 18px; font-weight: 700; }
+  .stepper input {
+    flex: 1; min-width: 0; text-align: center; font-size: 28px; font-weight: 800;
+    background: var(--bg); color: var(--text); border: 1px solid var(--card2); border-radius: 12px;
+  }
+  select, textarea {
+    width: 100%; font: inherit; font-size: 16px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--card2); border-radius: 12px; padding: 12px;
+  }
+  select { min-height: 52px; }
+  textarea { min-height: 64px; resize: vertical; margin-top: 10px; }
+
+  /* 履歴 */
+  .list-item { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px; background: var(--card); }
+  .list-item .t { font-weight: 700; }
+  .detail-ex { margin-bottom: 10px; }
+  .detail-ex .n { font-weight: 700; }
+  .note { color: var(--sub); font-size: 14px; white-space: pre-wrap; margin-top: 4px; }
+
+  /* 下部タブ */
+  nav {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    display: flex; background: #15181e; border-top: 1px solid var(--card2);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  nav button { flex: 1; background: transparent; border-radius: 0; min-height: 60px; color: var(--sub); font-size: 15px; }
+  nav button.active { color: var(--accent); font-weight: 700; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom));
+    transform: translateX(-50%); background: #2d323e; padding: 10px 18px;
+    border-radius: 999px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="tabs"></nav>
+<div id="toast"></div>
+
+<script>
+'use strict';
+
+/* =========================================================
+   1. メニュー定義（自分のメニューに合わせてここを書き換える）
+   - MVPではメニューの正本はこのコード。メニュー編集画面を足すまで
+     起動のたびにこの内容を使う（過去の記録は消えない）。
+   - id は記録と種目を結びつけるキー。一度使った id は変えないこと。
+   - step は ± ボタンで増減する重量(kg)。
+   ========================================================= */
+const DEFAULT_EXERCISES = [
+  { id: 'squat',      name: 'スクワット',           step: 2.5 },
+  { id: 'bench',      name: 'ベンチプレス',         step: 2.5 },
+  { id: 'deadlift',   name: 'デッドリフト',         step: 2.5 },
+  { id: 'ohp',        name: 'オーバーヘッドプレス', step: 1.25 },
+  { id: 'rdl',        name: 'ルーマニアンDL',       step: 2.5 },
+  { id: 'legpress',   name: 'レッグプレス',         step: 5 },
+  { id: 'incline_db', name: 'インクラインDBプレス', step: 2 },
+  { id: 'dips',       name: 'ディップス',           step: 2.5 },
+  { id: 'pullup',     name: '懸垂',                 step: 2.5 },
+  { id: 'row',        name: 'ベントオーバーロウ',   step: 2.5 },
+  { id: 'close_bench',name: 'ナローベンチ',         step: 2.5 },
+  { id: 'side_raise', name: 'サイドレイズ',         step: 1 },
+  { id: 'latpull',    name: 'ラットプルダウン',     step: 2.5 },
+];
+
+const DEFAULT_TEMPLATES = [
+  { id: 'd1', name: 'Day1 スクワット', items: [
+    { exerciseId: 'squat', sets: 5, reps: 5 },
+    { exerciseId: 'rdl', sets: 3, reps: 8 },
+    { exerciseId: 'legpress', sets: 3, reps: 10 },
+  ]},
+  { id: 'd2', name: 'Day2 ベンチ', items: [
+    { exerciseId: 'bench', sets: 5, reps: 5 },
+    { exerciseId: 'incline_db', sets: 3, reps: 10 },
+    { exerciseId: 'dips', sets: 3, reps: 10 },
+  ]},
+  { id: 'd3', name: 'Day3 デッドリフト', items: [
+    { exerciseId: 'deadlift', sets: 3, reps: 5 },
+    { exerciseId: 'pullup', sets: 3, reps: 8 },
+    { exerciseId: 'row', sets: 3, reps: 8 },
+  ]},
+  { id: 'd4', name: 'Day4 OHP', items: [
+    { exerciseId: 'ohp', sets: 4, reps: 6 },
+    { exerciseId: 'close_bench', sets: 3, reps: 8 },
+    { exerciseId: 'side_raise', sets: 3, reps: 15 },
+  ]},
+  { id: 'd5', name: 'Day5 SQ+BP ボリューム', items: [
+    { exerciseId: 'squat', sets: 3, reps: 8 },
+    { exerciseId: 'bench', sets: 3, reps: 8 },
+    { exerciseId: 'latpull', sets: 3, reps: 10 },
+  ]},
+];
+
+/* =========================================================
+   2. データの保存と読み込み（localStorage に JSON を1つ）
+   data = {
+     version, exercises, templates,
+     sessions: [{ id, date, templateId, note,
+                  entries: [{ exerciseId, note, sets: [{ w, r, rpe }] }] }],
+     draft: 入力途中のセッション（無ければ null）,
+     lastExportAt: 最後にバックアップした日時
+   }
+   ========================================================= */
+const STORAGE_KEY = 'liftlog';
+const DATA_VERSION = 1;
+
+function createInitialData() {
+  return { version: DATA_VERSION, exercises: [], templates: [], sessions: [], draft: null, lastExportAt: null };
+}
+
+function load() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  let d = createInitialData();
+  if (raw) {
+    try {
+      d = Object.assign(createInitialData(), JSON.parse(raw));
+    } catch (e) {
+      // 壊れたデータは上書きせず別キーに退避しておく
+      localStorage.setItem(STORAGE_KEY + '-broken-' + Date.now(), raw);
+      alert('保存データが読み込めませんでした。新しいデータで始めます。');
+    }
+  }
+  // MVPではメニューは常にコードの定義を使う
+  d.exercises = DEFAULT_EXERCISES;
+  d.templates = DEFAULT_TEMPLATES;
+  return d;
+}
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    alert('保存に失敗しました: ' + e.message);
+  }
+}
+
+/* =========================================================
+   3. 小さな道具（計算・表示用）
+   ========================================================= */
+function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+function today() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function fmtDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const wd = '日月火水木金土'[new Date(y, m - 1, d).getDay()];
+  return `${m}/${d}(${wd})`;
+}
+
+function num(v) { return parseFloat(String(v).replace(',', '.')) || 0; }
+function round2(n) { return Math.round(n * 100) / 100; }
+function fmtW(w) { return String(round2(w)); }
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function findExercise(id) {
+  return data.exercises.find(e => e.id === id) || { id, name: id, step: 2.5 };
+}
+function findTemplate(id) {
+  return data.templates.find(t => t.id === id) || { id, name: '(削除されたメニュー)', items: [] };
+}
+
+// 新しい順に並べたセッション
+function sortedSessions() {
+  return [...data.sessions].sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+}
+
+// その種目を最後にやったときの記録 { date, sets } / 無ければ null
+function lastRecordOf(exerciseId) {
+  for (const s of sortedSessions()) {
+    const e = s.entries.find(e => e.exerciseId === exerciseId);
+    if (e && e.sets.length) return { date: s.date, sets: e.sets };
+  }
+  return null;
+}
+
+function setsText(sets) {
+  return sets.map(s => `${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}`).join(', ');
+}
+
+// 前回やったDayの次を提案する
+function nextTemplateId() {
+  const last = sortedSessions()[0];
+  if (!last) return data.templates[0].id;
+  const i = data.templates.findIndex(t => t.id === last.templateId);
+  return data.templates[(i + 1) % data.templates.length].id;
+}
+
+function daysSince(isoDateTime) {
+  if (!isoDateTime) return null;
+  return Math.floor((Date.now() - new Date(isoDateTime).getTime()) / 86400000);
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+/* =========================================================
+   4. 状態
+   - data: 保存されるデータ
+   - ui:   今どの画面か等（保存しない）
+   ========================================================= */
+let data = load();
+const ui = { screen: data.draft ? 'session' : 'home', detailId: null, openIndex: 0 };
+if (data.draft) ui.openIndex = firstUnfinishedIndex();
+
+function firstUnfinishedIndex() {
+  const t = findTemplate(data.draft.templateId);
+  const i = data.draft.entries.findIndex((e, k) => e.sets.length < (t.items[k]?.sets ?? 1));
+  return i === -1 ? 0 : i;
+}
+
+/* =========================================================
+   5. 画面の描画（状態からHTML文字列を作って丸ごと差し替える）
+   ========================================================= */
+function render() {
+  if (ui.screen === 'session' && !data.draft) ui.screen = 'home';
+  const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings };
+  document.getElementById('app').innerHTML = screens[ui.screen]();
+  document.getElementById('tabs').innerHTML = renderTabs();
+}
+
+function renderTabs() {
+  const tab = (to, label) => {
+    const active = ui.screen === to || (to === 'home' && ui.screen === 'session') || (to === 'history' && ui.screen === 'detail');
+    return `<button class="${active ? 'active' : ''}" data-action="nav" data-to="${to}">${label}</button>`;
+  };
+  return tab('home', 'ホーム') + tab('history', '履歴') + tab('settings', '設定');
+}
+
+function renderHome() {
+  let html = `<h1>LiftLog</h1>`;
+
+  const days = daysSince(data.lastExportAt);
+  if (data.sessions.length >= 3 && (days === null || days >= 7)) {
+    html += `<div class="warn">しばらくバックアップしていません。設定からエクスポートしてください。</div>`;
+  }
+
+  if (data.draft) {
+    const t = findTemplate(data.draft.templateId);
+    const n = data.draft.entries.reduce((a, e) => a + e.sets.length, 0);
+    html += `
+      <button class="primary block next-btn" data-action="resume">
+        <div class="label">入力途中（${fmtDate(data.draft.date)}・${n}セット）</div>
+        <div class="title">${esc(t.name)} を再開</div>
+      </button>`;
+  } else {
+    const t = findTemplate(nextTemplateId());
+    html += `
+      <button class="primary block next-btn" data-action="start" data-id="${t.id}">
+        <div class="label">次のメニュー</div>
+        <div class="title">${esc(t.name)}</div>
+        <div class="items">${t.items.map(it => esc(findExercise(it.exerciseId).name)).join(' / ')}</div>
+      </button>`;
+  }
+
+  html += `<h2>ほかのDayで始める</h2><div class="grid">`;
+  for (const t of data.templates) {
+    html += `<button data-action="start" data-id="${t.id}">${esc(t.name)}</button>`;
+  }
+  html += `</div>`;
+
+  const last = sortedSessions()[0];
+  if (last) {
+    html += `<h2>前回</h2><div class="card">${fmtDate(last.date)}　${esc(findTemplate(last.templateId).name)}</div>`;
+  }
+  return html;
+}
+
+function renderSession() {
+  const d = data.draft;
+  const t = findTemplate(d.templateId);
+  let html = `<h1>${esc(t.name)}</h1><div class="sub" style="margin:-8px 0 12px">${fmtDate(d.date)}</div>`;
+
+  d.entries.forEach((e, i) => {
+    const ex = findExercise(e.exerciseId);
+    const target = t.items[i];
+    const open = i === ui.openIndex;
+    const done = target && e.sets.length >= target.sets;
+    const prev = lastRecordOf(e.exerciseId);
+    const prevText = prev ? `前回 ${fmtDate(prev.date)}：${setsText(prev.sets)}` : '前回の記録なし';
+    const countText = target ? `${e.sets.length}/${target.sets}セット（目標${target.reps}回）` : `${e.sets.length}セット`;
+
+    html += `<section class="card ex ${open ? 'open' : ''} ${done ? 'done' : ''}" id="ex-${i}">
+      <button class="ex-head" data-action="openEx" data-i="${i}">
+        <span class="name">${esc(ex.name)}</span><span class="count">${countText}</span>
+      </button>
+      <div class="prev">${esc(prevText)}</div>`;
+
+    if (open) {
+      html += `<div class="ex-body"><div class="chips">`;
+      e.sets.forEach((s, k) => {
+        html += `<button class="chip" data-action="delSet" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}</button>`;
+      });
+      html += `</div>
+        <div class="stepper"><label>重量 (kg)</label><div class="ctrl">
+          <button data-action="step" data-i="${i}" data-f="w" data-d="-1">−${ex.step}</button>
+          <input data-field="w" data-i="${i}" inputmode="decimal" value="${esc(e.input.w)}">
+          <button data-action="step" data-i="${i}" data-f="w" data-d="1">+${ex.step}</button>
+        </div></div>
+        <div class="stepper"><label>回数</label><div class="ctrl">
+          <button data-action="step" data-i="${i}" data-f="r" data-d="-1">−1</button>
+          <input data-field="r" data-i="${i}" inputmode="numeric" value="${esc(e.input.r)}">
+          <button data-action="step" data-i="${i}" data-f="r" data-d="1">+1</button>
+        </div></div>
+        <div class="stepper"><label>RPE（任意）</label>
+          <select data-field="rpe" data-i="${i}">
+            ${['', '6', '7', '7.5', '8', '8.5', '9', '9.5', '10'].map(v =>
+              `<option value="${v}" ${String(e.input.rpe) === v ? 'selected' : ''}>${v || 'なし'}</option>`).join('')}
+          </select>
+        </div>
+        <button class="primary block big" data-action="addSet" data-i="${i}">${e.sets.length + 1}セット目を記録</button>
+        <textarea data-field="exNote" data-i="${i}" placeholder="種目メモ（フォーム、ベルト等）">${esc(e.note)}</textarea>
+      </div>`;
+    }
+    html += `</section>`;
+  });
+
+  html += `
+    <textarea data-field="sessionNote" placeholder="セッションのメモ（体調など）">${esc(d.note)}</textarea>
+    <div style="height:12px"></div>
+    <button class="primary block big" data-action="finish">完了して保存</button>
+    <div style="height:8px"></div>
+    <button class="danger block" data-action="discard">このセッションを破棄</button>`;
+  return html;
+}
+
+function renderHistory() {
+  const list = sortedSessions();
+  if (!list.length) return `<h1>履歴</h1><p class="sub">まだ記録がありません。</p>`;
+  let html = `<h1>履歴</h1>`;
+  for (const s of list) {
+    const n = s.entries.reduce((a, e) => a + e.sets.length, 0);
+    html += `<button class="list-item" data-action="openDetail" data-id="${s.id}">
+      <div class="t">${fmtDate(s.date)}　${esc(findTemplate(s.templateId).name)}</div>
+      <div class="sub">${s.entries.length}種目・${n}セット</div>
+    </button>`;
+  }
+  return html;
+}
+
+function renderDetail() {
+  const s = data.sessions.find(s => s.id === ui.detailId);
+  if (!s) { ui.screen = 'history'; return renderHistory(); }
+  let html = `<button data-action="nav" data-to="history">‹ 履歴</button>
+    <h1 style="margin-top:12px">${fmtDate(s.date)}　${esc(findTemplate(s.templateId).name)}</h1><div class="card">`;
+  for (const e of s.entries) {
+    html += `<div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div>
+      <div>${esc(setsText(e.sets))}</div>
+      ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
+  }
+  html += `</div>`;
+  if (s.note) html += `<div class="card note">${esc(s.note)}</div>`;
+  html += `<button class="danger block" data-action="deleteSession" data-id="${s.id}">この記録を削除</button>`;
+  return html;
+}
+
+function renderSettings() {
+  const days = daysSince(data.lastExportAt);
+  const lastText = days === null ? 'まだありません' : days === 0 ? '今日' : `${days}日前`;
+  return `<h1>設定</h1>
+    <h2>バックアップ</h2>
+    <div class="card">
+      <div class="sub" style="margin-bottom:10px">記録 ${data.sessions.length}件 ／ 最終バックアップ: ${lastText}</div>
+      <button class="primary block" data-action="export">JSONをエクスポート</button>
+      <div style="height:8px"></div>
+      <button class="block" data-action="importPick">JSONからインポート（上書き）</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <h2>メニュー</h2>
+    <div class="card sub">メニューは index.html 冒頭の DEFAULT_TEMPLATES で定義しています。編集画面は次のステップで追加予定です。</div>`;
+}
+
+/* =========================================================
+   6. 操作（ボタンの data-action 名 → 処理）
+   ========================================================= */
+const actions = {
+  nav(ds) { ui.screen = ds.to; render(); window.scrollTo(0, 0); },
+
+  start(ds) {
+    if (data.draft && !confirm('入力途中のセッションを破棄して、新しく始めますか？')) return;
+    const t = findTemplate(ds.id);
+    data.draft = {
+      id: newId(), date: today(), templateId: t.id, note: '',
+      entries: t.items.map(it => {
+        const prev = lastRecordOf(it.exerciseId);
+        const first = prev ? prev.sets[0] : null;
+        return {
+          exerciseId: it.exerciseId, note: '', sets: [],
+          // 入力欄の初期値：前回の1セット目。無ければ 20kg×目標回数
+          input: { w: first ? first.w : 20, r: first ? first.r : it.reps, rpe: '' },
+        };
+      }),
+    };
+    save();
+    ui.screen = 'session'; ui.openIndex = 0;
+    render(); window.scrollTo(0, 0);
+  },
+
+  resume() { ui.screen = 'session'; ui.openIndex = firstUnfinishedIndex(); render(); },
+
+  openEx(ds) {
+    ui.openIndex = Number(ds.i);
+    render();
+    document.getElementById('ex-' + ds.i).scrollIntoView({ block: 'start', behavior: 'smooth' });
+  },
+
+  step(ds) {
+    const e = data.draft.entries[ds.i];
+    const d = Number(ds.d);
+    if (ds.f === 'w') e.input.w = Math.max(0, round2(num(e.input.w) + d * findExercise(e.exerciseId).step));
+    else e.input.r = Math.max(0, Math.round(num(e.input.r)) + d);
+    save(); render();
+  },
+
+  addSet(ds) {
+    const e = data.draft.entries[ds.i];
+    const w = round2(num(e.input.w));
+    const r = Math.round(num(e.input.r));
+    if (r < 1) { toast('回数を入力してください'); return; }
+    e.sets.push({ w, r, rpe: e.input.rpe === '' ? null : Number(e.input.rpe) });
+    save(); render();
+    toast(`${e.sets.length}セット目：${fmtW(w)}kg × ${r}`);
+  },
+
+  delSet(ds) {
+    const e = data.draft.entries[ds.i];
+    const s = e.sets[ds.k];
+    if (!confirm(`${Number(ds.k) + 1}セット目（${fmtW(s.w)}×${s.r}）を削除しますか？`)) return;
+    e.sets.splice(ds.k, 1);
+    save(); render();
+  },
+
+  finish() {
+    const d = data.draft;
+    const entries = d.entries
+      .filter(e => e.sets.length)
+      .map(e => ({ exerciseId: e.exerciseId, note: e.note, sets: e.sets }));
+    if (!entries.length) {
+      if (confirm('記録したセットがありません。このセッションを破棄しますか？')) actions.discard(null, true);
+      return;
+    }
+    data.sessions.push({ id: d.id, date: d.date, templateId: d.templateId, note: d.note, entries });
+    data.draft = null;
+    save();
+    ui.screen = 'home'; render(); window.scrollTo(0, 0);
+    toast('保存しました');
+  },
+
+  discard(ds, skipConfirm) {
+    if (!skipConfirm && !confirm('入力中の内容をすべて破棄しますか？')) return;
+    data.draft = null;
+    save();
+    ui.screen = 'home'; render();
+  },
+
+  openDetail(ds) { ui.detailId = ds.id; ui.screen = 'detail'; render(); window.scrollTo(0, 0); },
+
+  deleteSession(ds) {
+    if (!confirm('この記録を削除しますか？元に戻せません。')) return;
+    data.sessions = data.sessions.filter(s => s.id !== ds.id);
+    save();
+    ui.screen = 'history'; render();
+  },
+
+  export() {
+    data.lastExportAt = new Date().toISOString();
+    save();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `liftlog-${today()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    render();
+  },
+
+  importPick() { document.getElementById('importFile').click(); },
+};
+
+function importFromFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    let d;
+    try { d = JSON.parse(reader.result); } catch (e) { alert('JSONとして読めませんでした'); return; }
+    if (d.version !== DATA_VERSION || !Array.isArray(d.sessions)) { alert('LiftLogのデータではないようです'); return; }
+    if (!confirm(`${d.sessions.length}件の記録で、今のデータを上書きします。よろしいですか？`)) return;
+    data = Object.assign(createInitialData(), d, { exercises: DEFAULT_EXERCISES, templates: DEFAULT_TEMPLATES });
+    save();
+    ui.screen = 'home'; render();
+    toast('インポートしました');
+  };
+  reader.readAsText(file);
+}
+
+/* =========================================================
+   7. イベントの受け口（画面全体で1つずつ）
+   ========================================================= */
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-action]');
+  if (el) actions[el.dataset.action](el.dataset);
+});
+
+// 文字入力は再描画しない（再描画するとキーボードが閉じるため）。値の保存だけする
+document.addEventListener('input', ev => {
+  const el = ev.target;
+  const f = el.dataset.field;
+  if (!f || !data.draft) return;
+  if (f === 'sessionNote') data.draft.note = el.value;
+  else if (f === 'exNote') data.draft.entries[el.dataset.i].note = el.value;
+  else data.draft.entries[el.dataset.i].input[f] = el.value; // w, r, rpe
+  save();
+});
+
+document.addEventListener('change', ev => {
+  if (ev.target.id === 'importFile' && ev.target.files[0]) importFromFile(ev.target.files[0]);
+});
+
+render();
+
+// オフライン起動用（https で公開したときだけ有効。手元でファイルを直接開いたときは何もしない）
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('./sw.js');
+}
+</script>
+</body>
+</html>
