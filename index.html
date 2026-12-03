@@ -479,8 +479,8 @@ function nextTemplateId() {
 }
 
 function targetText(item) {
-  // 目標RPE7〜8 ＝ 限界まであと2〜3回残す
-  return `${item.sets}×${item.repMin}–${item.repMax}回${isHeavy(item) ? '（余力2〜3回）' : ''}`;
+  // 重い種目は余力2〜3回（疲労とケガを抑える）。補助種目は余力1〜2回（最後のセットは0〜1回でも可）：Refalo 2023 / Robinson 2024
+  return `${item.sets}×${item.repMin}–${item.repMax}回${isHeavy(item) ? '（余力2〜3回）' : '（余力1〜2回）'}`;
 }
 
 function daysSince(isoDateTime) {
@@ -745,7 +745,7 @@ function renderMenuEdit() {
       <div class="menu-row"><span>休憩</span>
         <span class="mini"><button data-action="menuRest" data-i="${i}" data-d="-30">−</button><b>${fmtRest(restSeconds(it))}</b><button data-action="menuRest" data-i="${i}" data-d="30">+</button></span>
         ${it.rest != null ? `<button class="chip" data-action="menuRestAuto" data-i="${i}">自動に戻す</button>` : '<span class="sub" style="font-size:13px">自動</span>'}</div>
-      <div class="sub" style="font-size:13px">${isHeavy(it) ? '重い種目：余力2〜3回・推定1RM（自動の休憩は3分）' : '補助種目（自動の休憩は2分）'}</div>
+      <div class="sub" style="font-size:13px">${isHeavy(it) ? '重い種目：余力2〜3回・推定1RM（自動の休憩は3分）' : '補助種目：余力1〜2回（自動の休憩は2分）'}</div>
       <div class="row" style="margin-top:8px">
         <button data-action="menuMove" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button data-action="menuMove" data-i="${i}" data-d="1" ${i === t.items.length - 1 ? 'disabled' : ''}>↓</button>
