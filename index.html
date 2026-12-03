@@ -96,6 +96,8 @@
     background: #2a2140; color: #d6c8ff; border-radius: 12px; padding: 8px 12px; margin-bottom: 12px;
     font-size: 18px; font-weight: 700;
   }
+  .rest-fail { font-size: 12px; color: #ffb4b4; font-weight: 400; }
+  .topic { font-family: ui-monospace, Menlo, monospace; font-size: 14px; background: var(--bg); border-radius: 10px; padding: 10px; word-break: break-all; user-select: all; }
   .progress {
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
     background: #16301f; color: #8fe0b0; border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px;
@@ -237,7 +239,19 @@ const DATA_VERSION = 1;
 function createInitialData() {
   // body: 体重・体脂肪 [{ date, weight, bodyFat }]（1日1件。体重は家の体重計、体脂肪は量れた日だけ）
   return { version: DATA_VERSION, exercises: [], templates: [], sessions: [], body: [], draft: null, lastExportAt: null,
-           settings: { autoTimer: true, shortcutName: 'LiftLog Timer' } };
+           settings: defaultSettings() };
+}
+
+// restMode: 'ntfy'（通知アプリに予約送信）| 'shortcut'（時計タイマー）| 'off'
+function defaultSettings() {
+  return { restMode: 'ntfy', ntfyTopic: '', shortcutName: 'LiftLog Timer' };
+}
+
+// ntfy の受信先名：推測されにくいランダムな名前（知っている人は誰でも受信できる仕組みのため）
+function newTopic() {
+  const a = new Uint8Array(12);
+  crypto.getRandomValues(a);
+  return 'liftlog-' + Array.from(a, b => b.toString(36).padStart(2, '0')).join('');
 }
 
 function load() {
@@ -351,9 +365,26 @@ function lastRecordOf(exerciseId, item) {
      「ショートカット」App経由で時計アプリのタイマーを起動する */
 function restSeconds(item) { return item?.rest ?? (item?.rpe ? 180 : 120); }
 
+// 予備：「ショートカット」App経由で時計のタイマーを起動
 function startClockTimer(sec) {
   const name = encodeURIComponent(data.settings.shortcutName);
   location.href = `shortcuts://run-shortcut?name=${name}&input=text&text=${sec}`;
+}
+
+// 本命：ntfy.sh に「sec秒後に通知して」と送る。iPhoneの ntfy アプリに通知が届く。
+// クエリで指定して本文は文字だけにする（ブラウザの事前確認通信が不要な形）。電波が弱いときは5秒で諦める。
+async function sendNtfy(sec, message) {
+  const url = `https://ntfy.sh/${data.settings.ntfyTopic}?delay=${sec}s&title=LiftLog&tags=stopwatch`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const res = await fetch(url, { method: 'POST', body: message, signal: ctrl.signal });
+    return res.ok;
+  } catch (e) {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function restLabel() {
@@ -417,6 +448,14 @@ function toast(msg) {
    - ui:   今どの画面か等（保存しない）
    ========================================================= */
 let data = load();
+// 設定の補完（古いデータには無い項目を足す）。受信先名は一度作ったら変えないので、すぐ保存する
+data.settings = Object.assign(defaultSettings(), data.settings);
+if ('autoTimer' in data.settings) { // 旧設定からの移行
+  if (!data.settings.autoTimer) data.settings.restMode = 'off';
+  delete data.settings.autoTimer;
+}
+if (!data.settings.ntfyTopic) data.settings.ntfyTopic = newTopic();
+save();
 const ui = { screen: data.draft ? 'session' : 'home', detailId: null, openIndex: 0 };
 if (data.draft) ui.openIndex = firstUnfinishedIndex();
 
@@ -517,8 +556,8 @@ function renderSession() {
   let html = `<h1>${esc(t.name)}</h1><div class="sub" style="margin:-8px 0 12px">${fmtDate(d.date)}</div>`;
   if (d.restEnd) {
     html += `<div class="rest">
-      <span id="restText">${restLabel()}</span>
-      <button class="chip" data-action="clockTimer">時計で起動</button>
+      <span><span id="restText">${restLabel()}</span>${d.restFailed ? '<div class="rest-fail">通知の送信に失敗</div>' : ''}</span>
+      <button class="chip ${d.restFailed ? 'primary' : ''}" data-action="clockTimer">時計で起動</button>
     </div>`;
   }
 
@@ -686,13 +725,27 @@ function renderSettings() {
       <button class="block" data-action="importPick">JSONからインポート（上書き）</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
-    <h2>レストタイマー</h2>
+    <h2>レストタイマー（BIG3 3分／補助 2分）</h2>
     <div class="card">
-      <div class="sub" style="margin-bottom:10px">セットを記録すると「ショートカット」App経由で時計のタイマーを起動します（BIG3 3分／補助 2分）。他のアプリを開いていても、バイブとイヤホンで通知されます。</div>
-      <button class="block ${data.settings.autoTimer ? 'primary' : ''}" data-action="toggleAutoTimer">自動起動：${data.settings.autoTimer ? 'ON' : 'OFF'}</button>
-      <div class="stepper" style="margin-top:10px"><label>ショートカット名</label>
+      <div class="sub" style="margin-bottom:8px">セットを記録したときの休憩終了の知らせ方</div>
+      <div class="row">
+        ${[['ntfy', 'ntfy'], ['shortcut', '時計'], ['off', 'オフ']].map(([m, label]) =>
+          `<button class="${data.settings.restMode === m ? 'primary' : ''}" data-action="setRestMode" data-mode="${m}">${label}</button>`).join('')}
+      </div>
+
+      <h2 style="margin-top:18px">ntfy（おすすめ）</h2>
+      <div class="sub" style="margin-bottom:8px">iPhoneの ntfy アプリで、下の受信先名を購読してください。他のアプリを開いていても通知が届きます（電波が必要）。</div>
+      <div class="topic">${esc(data.settings.ntfyTopic)}</div>
+      <div class="row" style="margin-top:8px">
+        <button data-action="copyTopic">コピー</button>
+        <button data-action="testNtfy">テスト送信</button>
+      </div>
+
+      <h2 style="margin-top:18px">時計（予備）</h2>
+      <div class="sub" style="margin-bottom:8px">「ショートカット」App経由で時計のタイマーを起動します。休憩中の帯の「時計で起動」からも使えます。</div>
+      <div class="stepper"><label>ショートカット名</label>
         <input id="shortcutName" class="field" value="${esc(data.settings.shortcutName)}"></div>
-      <button class="block" data-action="testTimer">テスト（10秒）</button>
+      <button class="block" data-action="testTimer">時計テスト（10秒）</button>
     </div>
     <h2>メニュー</h2>
     <div class="card sub">メニューは index.html 冒頭の DEFAULT_TEMPLATES で定義しています。編集画面は次のステップで追加予定です。</div>`;
@@ -755,12 +808,27 @@ const actions = {
     const r = Math.round(num(e.input.r));
     if (r < 1) { toast('回数を入力してください'); return; }
     e.sets.push({ w, r, rpe: e.input.rpe === '' ? null : Number(e.input.rpe) });
-    const rest = restSeconds(findTemplate(data.draft.templateId).items[ds.i]);
+    const item = findTemplate(data.draft.templateId).items[ds.i];
+    const rest = restSeconds(item);
     data.draft.restEnd = Date.now() + rest * 1000;
     data.draft.restSec = rest;
+    data.draft.restFailed = false;
     save(); render();
     toast(`${e.sets.length}セット目：${fmtW(w)}kg × ${r}`);
-    if (data.settings.autoTimer) startClockTimer(rest);
+
+    const mode = data.settings.restMode;
+    if (mode === 'ntfy') {
+      const name = findExercise(e.exerciseId).name;
+      const next = item && e.sets.length < item.sets ? `${name} ${e.sets.length + 1}セット目へ` : '次の種目へ';
+      sendNtfy(rest, `休憩終了 — ${next}`).then(ok => {
+        if (ok || !data.draft) return;
+        data.draft.restFailed = true; // 失敗したら帯で知らせ、予備の「時計で起動」を使ってもらう
+        save(); render();
+        toast('通知を送れませんでした（電波？）');
+      });
+    } else if (mode === 'shortcut') {
+      startClockTimer(rest);
+    }
   },
 
   // 自動起動をオフにしているとき・起動に失敗したときの手動起動
@@ -769,9 +837,20 @@ const actions = {
     startClockTimer(remain > 0 ? remain : data.draft.restSec);
   },
 
-  toggleAutoTimer() {
-    data.settings.autoTimer = !data.settings.autoTimer;
+  setRestMode(ds) {
+    data.settings.restMode = ds.mode;
     save(); render();
+  },
+
+  copyTopic() {
+    navigator.clipboard.writeText(data.settings.ntfyTopic)
+      .then(() => toast('コピーしました'), () => toast('コピーできませんでした。長押しで選択してください'));
+  },
+
+  async testNtfy() {
+    toast('送信中…');
+    const ok = await sendNtfy(15, 'テスト通知（15秒後）— 届けば設定完了です');
+    toast(ok ? '送信しました。15秒後に届くはずです' : '送信に失敗しました（電波・受信先名を確認）');
   },
 
   testTimer() { startClockTimer(10); },
