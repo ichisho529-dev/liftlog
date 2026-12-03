@@ -102,6 +102,7 @@
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
     background: #16301f; color: #8fe0b0; border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px;
   }
+  .progress.hold { background: #2e2a16; color: #e6d48a; }
   .progress .chip { flex: none; background: var(--ok); color: #fff; font-weight: 700; }
   .stepper { margin-bottom: 10px; }
   .stepper label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 4px; }
@@ -227,7 +228,9 @@ const DEFAULT_TEMPLATES = [
    data = {
      version, exercises, templates,
      sessions: [{ id, date, templateId, note,
-                  entries: [{ exerciseId, note, sets: [{ w, r, rpe }] }] }],
+                  entries: [{ exerciseId, note, sets: [{ w, r, rpe }], rir }] }],
+   - rir: 最後のセットのあと「あと何回できた？」（0 / 1＝1〜2回 / 3＝3回以上 / null＝未回答）
+   - rpe: 旧方式（セットごとのRPE）。過去の記録の表示用に残している
      draft: 入力途中のセッション（無ければ null）,
      lastExportAt: 最後にバックアップした日時
    }
@@ -349,7 +352,7 @@ function lastRecordOf(exerciseId, item) {
   for (const s of sortedSessions()) {
     const e = s.entries.find(e => e.exerciseId === exerciseId);
     if (!e || !e.sets.length) continue;
-    const rec = { date: s.date, sets: e.sets };
+    const rec = { date: s.date, sets: e.sets, rir: e.rir ?? null };
     if (!item) return rec;
     const it = findTemplate(s.templateId).items.find(x => x.exerciseId === exerciseId);
     if (it && it.repMin === item.repMin && it.repMax === item.repMax) return rec;
@@ -401,13 +404,19 @@ setInterval(() => {
 }, 1000);
 
 // 重量アップの条件（ダブルプログレッション）：
-// 前回、予定セット数をこなし、全セットで回数範囲の上限に届き、記録したRPEが8以下
-function canProgress(prev, item) {
-  if (!prev || !item) return false;
-  return prev.sets.length >= item.sets
-    && prev.sets.every(s => s.r >= item.repMax)
-    && prev.sets.every(s => s.rpe == null || s.rpe <= 8);
+// 前回、予定セット数をこなし、全セットで回数範囲の上限に届いた → 重量アップ候補
+function reachedTop(prev, item) {
+  return !!prev && !!item && prev.sets.length >= item.sets && prev.sets.every(s => s.r >= item.repMax);
 }
+// ただし最後のセットが「あと0回（限界）」だったら、同じ重量でもう一度（減量中の上げすぎ防止）
+function canProgress(prev, item) {
+  return reachedTop(prev, item)
+    && prev.rir !== 0
+    && prev.sets.every(s => s.rpe == null || s.rpe <= 8); // 旧方式のRPE記録にも対応
+}
+
+const RIR_LABELS = { 0: '0回', 1: '1〜2回', 3: '3回以上' };
+function rirText(rir) { return rir == null ? '' : `（余力${RIR_LABELS[rir]}）`; }
 
 function setsText(sets) {
   return sets.map(s => `${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}`).join(', ');
@@ -426,7 +435,8 @@ function nextTemplateId() {
 }
 
 function targetText(item) {
-  return `${item.sets}×${item.repMin}–${item.repMax}回${item.rpe ? ' @RPE' + item.rpe : ''}`;
+  // 目標RPE7〜8 ＝ 限界まであと2〜3回残す
+  return `${item.sets}×${item.repMin}–${item.repMax}回${item.rpe ? '（余力2〜3回）' : ''}`;
 }
 
 function daysSince(isoDateTime) {
@@ -568,7 +578,7 @@ function renderSession() {
     const open = i === ui.openIndex;
     const done = target && e.sets.length >= target.sets;
     const prev = lastRecordOf(e.exerciseId, target);
-    const prevText = prev ? `前回 ${fmtDate(prev.date)}：${setsText(prev.sets)}` : '前回の記録なし';
+    const prevText = prev ? `前回 ${fmtDate(prev.date)}：${setsText(prev.sets)}${rirText(prev.rir)}` : '前回の記録なし';
     const countText = target ? `${e.sets.length}/${target.sets}セット` : `${e.sets.length}セット`;
 
     html += `<section class="card ex ${open ? 'open' : ''} ${done ? 'done' : ''}" id="ex-${i}">
@@ -590,6 +600,8 @@ function renderSession() {
             <button class="chip primary" data-action="applyProgress" data-i="${i}" data-w="${nextW}">${fmtW(nextW)}kgにする</button>
           </div>`;
         }
+      } else if (reachedTop(prev, target) && prev.rir === 0) {
+        html += `<div class="progress hold"><span>前回は上限に届いたが限界（余力0回）→ 同じ重量でもう一度</span></div>`;
       }
       html += `<div class="chips">`;
       e.sets.forEach((s, k) => {
@@ -606,12 +618,9 @@ function renderSession() {
           <input data-field="r" data-i="${i}" inputmode="numeric" value="${esc(e.input.r)}">
           <button data-action="step" data-i="${i}" data-f="r" data-d="1">+1</button>
         </div></div>
-        <div class="stepper"><label>RPE（任意）</label>
-          <select data-field="rpe" data-i="${i}">
-            ${['', '6', '7', '7.5', '8', '8.5', '9', '9.5', '10'].map(v =>
-              `<option value="${v}" ${String(e.input.rpe) === v ? 'selected' : ''}>${v || 'なし'}</option>`).join('')}
-          </select>
-        </div>
+        ${(target ? done : e.sets.length > 0) ? `<div class="stepper"><label>最後のセット、あと何回できた？（任意）</label><div class="row">
+          ${[0, 1, 3].map(v => `<button class="${e.rir === v ? 'primary' : ''}" data-action="setRir" data-i="${i}" data-v="${v}">${RIR_LABELS[v]}</button>`).join('')}
+        </div></div>` : ''}
         <button class="primary block big" data-action="addSet" data-i="${i}">${e.sets.length + 1}セット目を記録</button>
         <textarea data-field="exNote" data-i="${i}" placeholder="種目メモ（フォーム、ベルト等）">${esc(e.note)}</textarea>
       </div>`;
@@ -649,7 +658,7 @@ function renderDetail() {
     <h1 style="margin-top:12px">${fmtDate(s.date)}　${esc(findTemplate(s.templateId).name)}</h1><div class="card">`;
   for (const e of s.entries) {
     html += `<div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div>
-      <div>${esc(setsText(e.sets))}</div>
+      <div>${esc(setsText(e.sets) + rirText(e.rir))}</div>
       ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
   }
   html += `</div>`;
@@ -768,9 +777,9 @@ const actions = {
         const prev = lastRecordOf(it.exerciseId, it);
         const first = prev ? prev.sets[0] : null;
         return {
-          exerciseId: it.exerciseId, note: '', sets: [],
+          exerciseId: it.exerciseId, note: '', sets: [], rir: null,
           // 入力欄の初期値：前回の1セット目。無ければメニューの startW（未設定なら0）× 目標回数の下限
-          input: { w: first ? first.w : (it.startW ?? 0), r: first ? first.r : it.repMin, rpe: '' },
+          input: { w: first ? first.w : (it.startW ?? 0), r: first ? first.r : it.repMin },
         };
       }),
     };
@@ -804,12 +813,20 @@ const actions = {
     save(); render();
   },
 
+  setRir(ds) {
+    const e = data.draft.entries[ds.i];
+    const v = Number(ds.v);
+    e.rir = e.rir === v ? null : v; // もう一度押すと取り消し
+    save(); render();
+  },
+
   addSet(ds) {
     const e = data.draft.entries[ds.i];
     const w = round2(num(e.input.w));
     const r = Math.round(num(e.input.r));
     if (r < 1) { toast('回数を入力してください'); return; }
-    e.sets.push({ w, r, rpe: e.input.rpe === '' ? null : Number(e.input.rpe) });
+    e.sets.push({ w, r });
+    e.rir = null; // 「あと何回」は最後のセットについての答えなので、セットを足したら聞き直す
     const item = findTemplate(data.draft.templateId).items[ds.i];
     const rest = restSeconds(item);
     data.draft.restEnd = Date.now() + rest * 1000;
@@ -874,7 +891,7 @@ const actions = {
     const d = data.draft;
     const entries = d.entries
       .filter(e => e.sets.length)
-      .map(e => ({ exerciseId: e.exerciseId, note: e.note, sets: e.sets }));
+      .map(e => ({ exerciseId: e.exerciseId, note: e.note, sets: e.sets, rir: e.rir ?? null }));
     if (!entries.length) {
       if (confirm('記録したセットがありません。このセッションを破棄しますか？')) actions.discard(null, true);
       return;
