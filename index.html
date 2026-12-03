@@ -374,7 +374,8 @@ function startClockTimer(sec) {
 // 本命：ntfy.sh に「sec秒後に通知して」と送る。iPhoneの ntfy アプリに通知が届く。
 // クエリで指定して本文は文字だけにする（ブラウザの事前確認通信が不要な形）。電波が弱いときは5秒で諦める。
 async function sendNtfy(sec, message) {
-  const url = `https://ntfy.sh/${data.settings.ntfyTopic}?delay=${sec}s&title=LiftLog&tags=stopwatch`;
+  const delay = sec > 0 ? `delay=${sec}s&` : ''; // 0 のときは予約なしで即送信
+  const url = `https://ntfy.sh/${data.settings.ntfyTopic}?${delay}title=LiftLog&tags=stopwatch`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 5000);
   try {
@@ -740,6 +741,7 @@ function renderSettings() {
         <button data-action="copyTopic">コピー</button>
         <button data-action="testNtfy">テスト送信</button>
       </div>
+      <button class="block" style="margin-top:8px" data-action="testNtfyNow">すぐ送信（切り分け用）</button>
 
       <h2 style="margin-top:18px">時計（予備）</h2>
       <div class="sub" style="margin-bottom:8px">「ショートカット」App経由で時計のタイマーを起動します。休憩中の帯の「時計で起動」からも使えます。</div>
@@ -851,6 +853,11 @@ const actions = {
     toast('送信中…');
     const ok = await sendNtfy(15, 'テスト通知（15秒後）— 届けば設定完了です');
     toast(ok ? '送信しました。15秒後に届くはずです' : '送信に失敗しました（電波・受信先名を確認）');
+  },
+
+  async testNtfyNow() {
+    const ok = await sendNtfy(0, 'テスト通知（すぐ）');
+    toast(ok ? '送信しました。すぐ届くはずです' : '送信に失敗しました');
   },
 
   testTimer() { startClockTimer(10); },
