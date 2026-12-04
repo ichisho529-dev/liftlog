@@ -1009,7 +1009,8 @@ function renderHome() {
 
   const last = sortedSessions()[0];
   if (last) {
-    html += `<h2>前回</h2><div class="card">${fmtDate(last.date)}　${esc(findTemplate(last.templateId).name)}</div>`;
+    html += `<h2>前回</h2><div class="card">${fmtDate(last.date)}　${esc(findTemplate(last.templateId).name)}
+      ${last.date === today() && !data.draft ? `<button class="block" style="margin-top:10px" data-action="reopenSession" data-id="${last.id}">今日の記録に追加する</button>` : ''}</div>`;
   }
   return html;
 }
@@ -1112,7 +1113,7 @@ function renderSession() {
     <div style="height:12px"></div>
     <button class="primary block big" data-action="finish">完了して保存</button>
     <div style="height:8px"></div>
-    <button class="danger block" data-action="discard">このセッションを破棄</button>
+    <button class="danger block" data-action="discard">${d.resumedFrom ? '追加をやめて元に戻す' : 'このセッションを破棄'}</button>
     ${d.restEnd ? '<div class="rest-space"></div>' : ''}`;
   return html;
 }
@@ -1163,7 +1164,9 @@ function renderDetail() {
   }
   html += `</div>`;
   if (s.note) html += `<div class="card note">${esc(s.note)}</div>`;
-  html += `<button class="block" data-action="editSession">記録を修正</button>
+  html += `<button class="primary block" data-action="reopenSession" data-id="${s.id}">続きを記録（セットを追加）</button>
+    <div style="height:8px"></div>
+    <button class="block" data-action="editSession">記録を修正</button>
     <div style="height:8px"></div>
     <button class="danger block" data-action="deleteSession" data-id="${s.id}">この記録を削除</button>`;
   return html;
@@ -1315,6 +1318,7 @@ const actions = {
 
   start(ds) {
     if (data.draft && !confirm('入力途中のセッションを破棄して、新しく始めますか？')) return;
+    if (data.draft?.resumedFrom) data.sessions.push(data.draft.resumedFrom); // 再開中の記録は元の状態で残す
     ui.swapIndex = null;
     const t = findTemplate(ds.id);
     data.draft = {
@@ -1332,6 +1336,38 @@ const actions = {
     save();
     ui.screen = 'session'; ui.openIndex = 0;
     render(); window.scrollTo(0, 0);
+  },
+
+  // 保存済みの記録をもう一度「入力中」に戻して、セットを追加できるようにする
+  // 元の記録は resumedFrom に控えておき、破棄したときはそれを戻す（保存済みの分は消えない）
+  reopenSession(ds) {
+    if (data.draft) { toast('入力途中のトレーニングがあります。先に完了か破棄をしてください'); return; }
+    const s = data.sessions.find(x => x.id === ds.id);
+    if (!s) return;
+    const t = findTemplate(s.templateId);
+    const left = [...s.entries];
+    const take = it => {
+      const k = left.findIndex(e => e.exerciseId === it.exerciseId || e.swappedFrom === it.exerciseId);
+      return k === -1 ? null : left.splice(k, 1)[0];
+    };
+    const toDraft = (e, it) => {
+      const lastSet = e?.sets[e.sets.length - 1];
+      const prev = lastSet ? null : lastRecordOf(it.exerciseId, it);
+      const ref = lastSet || prev?.sets[0];
+      return {
+        exerciseId: e?.exerciseId ?? it.exerciseId, note: e?.note ?? '', sets: clone(e?.sets ?? []), rir: e?.rir ?? null,
+        ...(e?.swappedFrom ? { swappedFrom: e.swappedFrom } : {}),
+        input: { w: ref ? ref.w : (it?.startW ?? 0), r: ref ? ref.r : (it?.repMin ?? 8) },
+      };
+    };
+    const entries = t.items.map(it => toDraft(take(it), it));
+    for (const e of left) entries.push(toDraft(e, null)); // メニューを編集したあとで、今のメニューに無い種目
+    data.draft = { id: s.id, date: s.date, templateId: s.templateId, note: s.note, entries, resumedFrom: clone(s) };
+    data.sessions = data.sessions.filter(x => x.id !== s.id);
+    save();
+    ui.swapIndex = null; ui.screen = 'session'; ui.openIndex = firstUnfinishedIndex();
+    render(); window.scrollTo(0, 0);
+    toast('続きから記録できます');
   },
 
   resume() { ui.screen = 'session'; ui.openIndex = firstUnfinishedIndex(); render(); },
@@ -1466,6 +1502,7 @@ const actions = {
       return;
     }
     data.sessions.push({ id: d.id, date: d.date, templateId: d.templateId, note: d.note, entries });
+    recomputePRs();
     data.draft = null;
     save();
     ui.screen = 'home'; render(); window.scrollTo(0, 0);
@@ -1473,8 +1510,10 @@ const actions = {
   },
 
   discard(ds, skipConfirm) {
-    if (!skipConfirm && !confirm('入力中の内容をすべて破棄しますか？')) return;
+    const back = data.draft?.resumedFrom;
+    if (!skipConfirm && !confirm(back ? '追加した分を破棄して、保存済みの記録に戻しますか？' : '入力中の内容をすべて破棄しますか？')) return;
     cancelRestNtfy();
+    if (back) data.sessions.push(back); // 再開した記録は元の状態に戻す
     data.draft = null;
     save();
     ui.screen = 'home'; render();
