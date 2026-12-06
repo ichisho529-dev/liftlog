@@ -138,6 +138,8 @@
   .chip.warm { color: var(--sub); border: 1px dashed var(--sub); background: transparent; }
   .chip.warm b { color: var(--sub); }
   .warm-btn { margin-top: 8px; }
+  .warm-plan { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
+  .warm-plan .chips { margin: 6px 0 8px; }
   /* 休憩表示はタブの上に固定（片手の親指が届きやすい下側に置く） */
   .rest {
     position: fixed; left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 5;
@@ -444,6 +446,27 @@ function lastRecordOf(exerciseId, item) {
    - iPhoneのWebアプリはバイブ不可・バックグラウンドでタイマーが止まるため、
      「ショートカット」App経由で時計アプリのタイマーを起動する */
 function isHeavy(item) { return !!item && item.repMax <= 8; }
+/* ウォームアップの目安：その日の最初の重い種目だけ、本番の約50%×5回 → 約75%×3回
+   本番に近い重さまで段階的に上げる方が、軽い重さだけより本番のセットが良かった（Ribeiro 2020）
+   2種目目以降は体が温まっているので出さない。バーベルは付け外ししやすい5kg単位・最低20kg（バーのみ） */
+const BARBELL = new Set(['bench', 'squat', 'deadlift', 'ohp', 'rdl']);
+const WARMUP_STEPS = [{ pct: 0.5, r: 5 }, { pct: 0.75, r: 3 }];
+function warmupWeight(exerciseId, workW, pct) {
+  const bar = BARBELL.has(exerciseId);
+  const unit = bar ? 5 : findExercise(exerciseId).step;
+  return Math.max(bar ? 20 : unit, Math.round(workW * pct / unit) * unit);
+}
+function warmupPlan(exerciseId, workW) {
+  if (!(workW > 0)) return [];
+  const out = [];
+  for (const st of WARMUP_STEPS) {
+    const w = round2(warmupWeight(exerciseId, workW, st.pct));
+    if (w >= workW || out.some(o => o.w === w)) continue; // 本番と同じ・重複は出さない
+    out.push({ w, r: st.r });
+  }
+  return out;
+}
+function firstHeavyIndex(t) { return t.items.findIndex(isHeavy); }
 function restSeconds(item) { return item?.rest ?? (isHeavy(item) ? 180 : 120); }
 
 // 予備：「ショートカット」App経由で時計のタイマーを起動
@@ -1230,6 +1253,12 @@ function renderSession() {
       } else if (reachedTop(prev, target) && prev.rir === 0) {
         html += `<div class="progress hold"><span>前回は上限に届いたが限界（余力0回）→ 同じ重量でもう一度</span></div>`;
       }
+      // ウォームアップの目安（最初の重い種目・本番の1セット目を記録する前だけ）。押すとそのまま記録
+      if (!e.sets.length && i === firstHeavyIndex(t)) {
+        const plan = warmupPlan(e.exerciseId, num(e.input.w)).filter((_, k) => k >= (e.warmups?.length || 0));
+        if (plan.length) html += `<div class="warm-plan"><span>ウォームアップ目安（本番 ${fmtW(num(e.input.w))}kg から計算）</span>
+          <div class="chips">${plan.map(x => `<button class="chip" data-action="addWarmPreset" data-i="${i}" data-w="${x.w}" data-r="${x.r}">${fmtW(x.w)}×${x.r} を記録</button>`).join('')}</div></div>`;
+      }
       html += `<div class="chips">`;
       (e.warmups || []).forEach((s, k) => {
         html += `<button class="chip warm" data-action="delWarm" data-i="${i}" data-k="${k}"><b>W</b>${fmtW(s.w)}×${s.r}</button>`;
@@ -1641,6 +1670,14 @@ const actions = {
     toast(`ウォームアップ：${fmtW(w)}kg × ${r}（計算には入りません）`);
   },
 
+  addWarmPreset(ds) {
+    const e = data.draft.entries[ds.i];
+    const w = Number(ds.w), r = Number(ds.r);
+    (e.warmups ||= []).push({ w, r });
+    save(); render();
+    toast(`ウォームアップ：${fmtW(w)}kg × ${r}`);
+  },
+
   delWarm(ds) {
     const e = data.draft.entries[ds.i];
     const s = e.warmups[ds.k];
@@ -1979,6 +2016,11 @@ document.addEventListener('input', ev => {
 
 document.addEventListener('change', ev => {
   if (ev.target.id === 'importFile' && ev.target.files[0]) importFromFile(ev.target.files[0]);
+  // 本番の重量を打ち直したら、ウォームアップの目安を計算し直す（入力を終えたときだけ）
+  if (ev.target.dataset.field === 'w' && data.draft) {
+    const i = Number(ev.target.dataset.i);
+    if (!data.draft.entries[i]?.sets.length && i === firstHeavyIndex(findTemplate(data.draft.templateId))) render();
+  }
   if (ev.target.dataset.menu === 'exercise') {
     const it = editableItems()[ev.target.dataset.i];
     it.exerciseId = ev.target.value;
