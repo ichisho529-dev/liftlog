@@ -80,6 +80,17 @@
   .vol-bar { height: 10px; background: var(--card2); border-radius: 5px; overflow: hidden; }
   .vol-bar > div { height: 100%; background: var(--sub); border-radius: 5px; }
   .vol-bar > div.full { background: var(--ok); }
+  .vol-bar.ref { position: relative; overflow: visible; }
+  .vol-bar.ref i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .7; }
+  .mx { padding: 8px 6px; }
+  .mx-row { display: grid; gap: 4px; align-items: center; width: 100%; background: transparent; border-radius: 8px; padding: 2px 4px; min-height: 44px; text-align: left; }
+  .mx-head { min-height: 28px; font-size: 13px; color: var(--sub); text-align: center; }
+  .mx-head span:first-child { text-align: left; }
+  .mx-name { font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .mx-cell { display: flex; align-items: center; justify-content: center; height: 36px; border-radius: 6px; font-size: 14px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+  .mx-total { text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--sub); }
+  .mx-total.ok { color: var(--ok); }
+  .mx-detail { font-size: 14px; padding: 4px 10px 10px 2.2em; line-height: 1.7; }
   .vol-num { text-align: right; font-variant-numeric: tabular-nums; color: var(--sub); }
   .menu-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 15px; }
   .menu-row > span:first-child { width: 3.5em; color: var(--sub); }
@@ -655,14 +666,14 @@ function firstUnfinishedIndex() {
 function render() {
   if (ui.screen === 'session' && !data.draft) ui.screen = 'home';
   const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings, body: renderBody, strength: renderStrength,
-                    menu: renderMenu, menuEdit: renderMenuEdit, newEx: renderNewEx, plan: renderPlan };
+                    menu: renderMenu, menuEdit: renderMenuEdit, newEx: renderNewEx, plan: renderPlan, muscles: renderMuscles };
   document.getElementById('app').innerHTML = screens[ui.screen]();
   document.getElementById('tabs').innerHTML = renderTabs();
 }
 
 function renderTabs() {
   const tab = (to, label) => {
-    const active = ui.screen === to || (to === 'home' && ['session', 'body', 'strength', 'plan'].includes(ui.screen)) || (to === 'history' && ui.screen === 'detail')
+    const active = ui.screen === to || (to === 'home' && ['session', 'body', 'strength', 'plan', 'muscles'].includes(ui.screen)) || (to === 'history' && ui.screen === 'detail')
       || (to === 'settings' && ['menu', 'menuEdit', 'newEx'].includes(ui.screen));
     return `<button class="${active ? 'active' : ''}" data-action="nav" data-to="${to}">${label}</button>`;
   };
@@ -822,8 +833,58 @@ function renderVolumeSummary() {
       <div class="vol-bar"><div style="width:${pct.toFixed(0)}%" class="${done[m] >= plan[m] ? 'full' : ''}"></div></div>
       <span class="vol-num">${f(done[m])} / ${f(plan[m])}</span></div>`;
   }).join('');
-  return `<div class="card"><div class="sub" style="margin-bottom:6px">今週のセット数（実績 / 予定）</div>${rows}
-    <div class="sub" style="font-size:13px;margin-top:4px">補助的に使う部位は0.5セットで計算</div></div>`;
+  return `<button class="card st-card" data-action="nav" data-to="muscles"><div class="sub" style="margin-bottom:6px">今週のセット数（実績 / 予定）　部位別メニュー ›</div>${rows}
+    <div class="sub" style="font-size:13px;margin-top:4px">補助的に使う部位は0.5セットで計算</div></button>`;
+}
+
+/* 部位別メニュー：通常メニュー（ローテーション1周＝週4回）の部位 × 日のセット数
+   - 直接鍛える種目は1セット、補助的に使う種目は0.5セット（今週のセット数と同じ数え方）
+   - 目安の線：週10セット以上で筋肥大が大きい（Schoenfeld 2017, メタ分析）。減量中の維持ならこれより少なくてもよい */
+const VOLUME_REF = 10;
+function muscleMatrix() {
+  const days = mainTemplates();
+  const cells = Object.fromEntries(MUSCLES.map(m => [m, days.map(() => 0)]));
+  const by = Object.fromEntries(MUSCLES.map(m => [m, []]));
+  days.forEach((t, d) => {
+    for (const it of t.items) for (const [m, k] of Object.entries(musclesOf(it.exerciseId))) {
+      if (!cells[m]) continue;
+      cells[m][d] += k * it.sets;
+      by[m].push({ day: t.name.split(' ')[0], name: findExercise(it.exerciseId).name, sets: it.sets, k });
+    }
+  });
+  return { days, cells, by };
+}
+
+function renderMuscles() {
+  const { days, cells, by } = muscleMatrix();
+  const f = v => v === 0 ? '' : Number.isInteger(v) ? String(v) : v.toFixed(1);
+  const maxCell = Math.max(1, ...MUSCLES.flatMap(m => cells[m]));
+  const totals = Object.fromEntries(MUSCLES.map(m => [m, cells[m].reduce((a, v) => a + v, 0)]));
+  const scale = Math.max(15, ...Object.values(totals));
+  const cols = `grid-template-columns: 4.2em repeat(${days.length}, 1fr) 3.2em`;
+  let html = backBtn('home', 'ホーム') + `<h1>部位別メニュー</h1>
+    <div class="sub" style="margin:-8px 0 12px">通常メニュー1周（週4回）で、どの日にどの部位を何セットやるか。色が濃いほど多い。部位をタップすると種目が出ます。</div>
+    <div class="card mx">
+      <div class="mx-row mx-head" style="${cols}"><span></span>${days.map(t => `<span>${esc(t.name.split(' ')[0])}</span>`).join('')}<span>週</span></div>`;
+  for (const m of MUSCLES) {
+    const open = ui.muscleOpen === m;
+    html += `<button class="mx-row" style="${cols}" data-action="toggleMuscle" data-m="${m}">
+      <span class="mx-name">${open ? '▾' : '▸'} ${m}</span>
+      ${cells[m].map(v => `<span class="mx-cell" style="background:rgba(255,122,26,${v ? (0.15 + 0.7 * v / maxCell).toFixed(2) : 0})">${f(v)}</span>`).join('')}
+      <span class="mx-total ${totals[m] >= VOLUME_REF ? 'ok' : ''}">${f(totals[m]) || '0'}</span></button>`;
+    if (open) html += `<div class="mx-detail">${by[m].length ? by[m].map(x =>
+      `<div>${esc(x.day)}　${esc(x.name)}　${x.sets}セット${x.k < 1 ? `<span class="sub">（補助 ×${x.k} = ${f(x.sets * x.k)}）</span>` : ''}</div>`).join('') : '<div class="sub">この部位を使う種目がありません</div>'}</div>`;
+  }
+  html += `</div>
+    <h2>週の合計と目安</h2>
+    <div class="card">
+      ${MUSCLES.map(m => `<div class="vol-row"><span>${m}</span>
+        <div class="vol-bar ref"><div style="width:${(totals[m] / scale * 100).toFixed(0)}%" class="${totals[m] >= VOLUME_REF ? 'full' : ''}"></div>
+          <i style="left:${(VOLUME_REF / scale * 100).toFixed(0)}%"></i></div>
+        <span class="vol-num">${f(totals[m]) || '0'}</span></div>`).join('')}
+      <div class="sub" style="font-size:13px;margin-top:6px">縦線＝週${VOLUME_REF}セット。これ以上で筋肥大が大きいという研究があります（Schoenfeld 2017）。減量中に筋肉を「維持」するだけなら、これより少なくても足りるとされます。補助的に使う部位は0.5セットで計算。</div>
+    </div>`;
+  return html;
 }
 
 /* メニュー編集
@@ -1738,6 +1799,8 @@ const actions = {
     save(); render();
     toast(`ウォームアップ：${fmtW(w)}kg × ${r}（計算には入りません）`);
   },
+
+  toggleMuscle(ds) { ui.muscleOpen = ui.muscleOpen === ds.m ? null : ds.m; render(); },
 
   togglePain(ds) {
     const e = data.draft.entries[ds.i];
