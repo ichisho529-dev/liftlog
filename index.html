@@ -89,6 +89,8 @@
   .wrap-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .wrap-row button { flex: none; min-height: 40px; padding: 0 12px; }
   .plan-head { font-size: 17px; font-weight: 700; }
+  .pace { margin-top: 8px; border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--card2); }
+  .pace.slow { background: #2e2a16; color: #e6d48a; } .pace.fast { background: #3a2020; color: #ffc4c4; } .pace.good { background: #16301f; color: #8fe0b0; }
   .plan-w { margin-top: 6px; font-size: 15px; } .plan-w .ok { color: var(--ok); } .plan-w .down { color: #ffb4b4; } .plan-w .sub { font-size: 15px; }
   .cal-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .cal-nav button { width: 56px; min-height: 56px; font-size: 22px; }
@@ -881,11 +883,46 @@ function planWeeks() {
   return weeks;
 }
 
-function weekAvgFrom(mon) {
+function weekAvgFrom(mon, minDays = 1) {
   const end = addDays(mon, 6);
   const ws = data.body.filter(b => b.date >= mon && b.date <= end).map(b => b.weight);
-  return ws.length ? ws.reduce((a, w) => a + w, 0) / ws.length : null;
+  return ws.length >= minDays ? ws.reduce((a, w) => a + w, 0) / ws.length : null;
 }
+
+/* 減るペースの判定（目安。研究の数字そのものではなく、よく使われる運用ルール）
+   - 週平均どうしを比べる（1日ごとの体重は水分で±1kg動くため）。記録が3日未満の週は比べない
+   - 2週続けて週0.25%未満しか減っていない → 1日150kcal減らすか、歩数を+2000
+   - 週1%より速く減った → 1日150kcal増やす（筋肉を残せる範囲は週0.5〜1%：Helms 2014）
+   - 開始から2週間は水分と食べ物の量の変化で大きく減りやすいので「減りすぎ」は出さない */
+const PACE = { minDays: 3, slow: 0.25, fast: 1.0, settle: 14 };
+
+function weekChange(mon) {
+  const cur = weekAvgFrom(mon, PACE.minDays), prev = weekAvgFrom(addDays(mon, -7), PACE.minDays);
+  return cur === null || prev === null ? null : (cur - prev) / prev * 100; // ％（マイナスが減少）
+}
+
+function paceStatus() {
+  const thisMon = mondayOf(today());
+  const now = weekChange(thisMon);                       // 今週（途中）の変化
+  const last1 = weekChange(addDays(thisMon, -7));        // 先週（確定）
+  const last2 = weekChange(addDays(thisMon, -14));       // 先々週（確定）
+  const ph = phaseOf(today());
+  const goal = ph ? ph.pace : null;
+  const settled = daysBetween(PLAN.start, addDays(thisMon, -7)) >= PACE.settle;
+  let judge = null;
+  if (last1 === null) judge = null;
+  else if (last1 > -PACE.slow && last2 !== null && last2 > -PACE.slow)
+    judge = { cls: 'slow', text: '2週続けて減りが少なめ → 1日150kcal減らすか、歩数を+2000歩' };
+  else if (last1 > -PACE.slow)
+    judge = { cls: '', text: '減りが少なめ。水分でも動くので、もう1週このまま様子を見る' };
+  else if (last1 < -PACE.fast)
+    judge = settled ? { cls: 'fast', text: '減りすぎ（週1%超） → 1日150kcal増やす' }
+                    : { cls: '', text: '始めたばかりの時期は水分が抜けて大きく減りやすいので、まだ判定しません' };
+  else judge = { cls: 'good', text: '範囲内。このまま続ける' };
+  return { now, last1, goal, judge };
+}
+
+function fmtPct(v) { return v === null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1)}%`; }
 
 function renderPlanSummary() {
   const t = today();
@@ -901,6 +938,9 @@ function renderPlanSummary() {
     const cls = diff === null ? 'sub' : diff <= 0.3 ? 'ok' : 'down';
     line = `<div class="plan-w">今週の目標 <b>${wk.target.toFixed(1)}kg</b>
       <span class="${cls}">／ 週平均 ${avg === null ? '—' : avg.toFixed(1) + 'kg'}${diff === null ? '' : `（${diff > 0 ? '+' : ''}${diff.toFixed(1)}）`}</span></div>`;
+    const pc = paceStatus();
+    // 今週の数字は下の体重カードに出ているので、ここは確定した先週の判定だけを出す
+    if (pc.judge) line += `<div class="pace ${pc.judge.cls}">先週 ${fmtPct(pc.last1)}${pc.goal ? `（目標 −${pc.goal}%）` : ''}：${esc(pc.judge.text)}</div>`;
   }
   return `<button class="card st-card" data-action="nav" data-to="plan">
     <div class="sub" style="margin-bottom:4px">プラン　ゴール 目標日（あと${daysBetween(t, PLAN.goal)}日）　カレンダー ›</div>
@@ -973,7 +1013,7 @@ function planChart() {
   return `<svg viewBox="0 0 ${W} ${H}" class="graph" role="img">${nowLine}
       <polyline points="${line}" fill="none" stroke="var(--sub)" stroke-width="2"/>${dots}</svg>
     <div class="graph-axis"><span>${fmtDate(pts[0].mon)} ${pts[0].target.toFixed(1)}kg</span><span>${fmtDate(last.mon)} ${last.target.toFixed(1)}kg</span></div>
-    <div class="sub" style="font-size:13px;margin-top:4px">線＝目標、オレンジの点＝実際の週平均。目標より0.3kg以上重い週が2週続いたら、1日100〜200kcal減らすか歩く量を増やす（目安）</div>`;
+    <div class="sub" style="font-size:13px;margin-top:4px">線＝目標、オレンジの点＝実際の週平均。週平均の減りが2週続けて週0.25%未満なら1日150kcal減らすか歩数を+2000、週1%を超えたら150kcal増やす（目安）。判定はホームに出ます</div>`;
 }
 
 /* 自動同期（GitHubの非公開リポジトリ）
