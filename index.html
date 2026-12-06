@@ -217,6 +217,8 @@
   .chip { min-height: 56px; padding: 0 12px; font-size: 15px; background: var(--card2); }
   .chip b { color: var(--accent); margin-right: 4px; }
   .chip.primary { background: var(--accent); color: var(--ink); font-weight: 800; border-color: transparent; }
+  .chip.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .del-chip { color: var(--danger); }
   .chip.warm { color: var(--sub); border: 1px dashed var(--sub); background: transparent; }
   .chip.warm b { color: var(--sub); }
   .warm-btn { margin-top: 8px; }
@@ -332,6 +334,7 @@
   .body-row { display: grid; grid-template-columns: 6em 1fr auto 44px; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--line); }
   .body-row:last-child { border-bottom: none; }
   .body-row b { font-family: var(--num); font-size: 20px; }
+  .body-row.sel b { color: var(--accent); }
   .x { min-height: 44px; min-width: 44px; padding: 0; background: none; border: none; color: var(--sub); font-size: 20px; }
   .set-row, .set-link { border-bottom: 1px solid var(--line); }
   .set-row:last-child, .set-link:last-child { border-bottom: none; }
@@ -460,7 +463,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/7b'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/7c'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -493,7 +496,7 @@ function load() {
     } catch (e) {
       // 壊れたデータは上書きせず別キーに退避しておく
       localStorage.setItem(STORAGE_KEY + '-broken-' + Date.now(), raw);
-      alert('保存データが読み込めませんでした。新しいデータで始めます。');
+      alert('保存データが読み込めませんでした。GitHubの同期を設定していれば、そこから戻します。');
     }
   }
   return applyMenu(d);
@@ -1367,39 +1370,60 @@ function ghHeaders(token) {
   return { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
 }
 
-let syncing = false, syncAgain = false;
+/* 同期の手順（毎回この順番。読み込みに失敗したら送らない）
+   1. GitHub の記録を読む → 2. このiPhoneの記録と合わせる → 3. 違いがあれば送る
+   - 空のiPhone・古い版のアプリ・壊れたデータから、GitHub の記録を上書きして消さないため
+   - 消した記録は data.deleted に印を残し、GitHub 側から戻ってこないようにする */
+const SYNC_FORMAT = 2; // GitHub に送る形式の版。これより新しい形式の記録があったら送らない（古い版のアプリでの上書き防止）
+let syncing = false, syncAgain = false, pulledOnce = false;
+function syncPayload() {
+  const { exercises, templates, ...rest } = data;
+  return JSON.stringify({ ...rest, syncFormat: SYNC_FORMAT }, null, 1);
+}
 async function requestSync(force) {
   const { owner, repo, token } = syncTarget();
-  if (!token || !owner) return;
-  const { exercises, templates, ...rest } = data;
-  const json = JSON.stringify(rest, null, 1);
-  const hash = hashText(json);
-  if (!force && hash === lsGet(GH.hashKey)) return; // 変わっていない
-  if (!navigator.onLine) return;                     // 圏外：次の機会に送る
-  if (syncing) { syncAgain = true; return; }
+  if (!token || !owner) return { ok: false };
+  if (!force && pulledOnce && hashText(syncPayload()) === lsGet(GH.hashKey)) return { ok: true, added: 0 }; // 変わっていない
+  if (!navigator.onLine) return { ok: false };       // 圏外：次の機会に送る
+  if (syncing) { syncAgain = true; return { ok: false }; }
   syncing = true;
   const url = `https://api.github.com/repos/${owner}/${repo}/contents/${GH.path}`;
-  const put = sha => fetch(url, { method: 'PUT', headers: ghHeaders(token),
-    body: JSON.stringify({ message: `LiftLog ${new Date().toISOString().slice(0, 16)}`, content: toBase64Utf8(json), ...(sha ? { sha } : {}) }) });
+  const why = st => st === 401 ? 'トークンが無効か期限切れです。新しいトークンを貼り直してください'
+    : st === 403 || st === 404 ? 'リポジトリが見つからないか、トークンに書き込み権限がありません'
+    : `GitHubのエラー（${st}）`;
   try {
-    let res = await put(lsGet(GH.shaKey));
-    if (res.status === 409 || res.status === 422) { // 手元で覚えている版が古い：今の版を聞き直して1回だけやり直す
-      const cur = await fetch(url, { headers: ghHeaders(token) });
-      res = await put(cur.ok ? (await cur.json()).sha : null);
+    // 1〜2. 読んで合わせる
+    const cur = await fetch(url, { headers: ghHeaders(token), cache: 'no-store' });
+    let sha = null, remoteText = null, added = 0;
+    if (cur.ok) {
+      const j = await cur.json();
+      sha = j.sha || null;
+      remoteText = fromBase64Utf8(j.content || '');
+      const remote = JSON.parse(remoteText);
+      if ((remote.syncFormat || 1) > SYNC_FORMAT) { setSyncStatus(false, 'GitHubの記録が新しい版のアプリで保存されています。アプリを開き直して更新してください'); return { ok: false }; }
+      added = mergeRemote(remote);
+      if (added) render();
+    } else if (cur.status !== 404) { // 404 = まだ一度も送っていない
+      setSyncStatus(false, why(cur.status));
+      return { ok: false };
     }
-    if (!res.ok) {
-      const why = res.status === 401 ? 'トークンが無効か期限切れです。新しいトークンを貼り直してください'
-        : res.status === 403 || res.status === 404 ? 'リポジトリが見つからないか、トークンに書き込み権限がありません'
-        : `GitHubのエラー（${res.status}）`;
-      setSyncStatus(false, why);
-      return;
+    pulledOnce = true;
+    // 3. 違いがあれば送る
+    const body = syncPayload();
+    if (body !== remoteText) {
+      const res = await fetch(url, { method: 'PUT', headers: ghHeaders(token),
+        body: JSON.stringify({ message: `LiftLog ${new Date().toISOString().slice(0, 16)}`, content: toBase64Utf8(body), ...(sha ? { sha } : {}) }) });
+      if (res.status === 409 || res.status === 422) { syncAgain = true; return { ok: false }; } // 読んだ直後に変わった：最初からやり直す
+      if (!res.ok) { setSyncStatus(false, why(res.status)); return { ok: false }; }
+      const out = await res.json();
+      lsSet(GH.shaKey, out.content?.sha || null);
     }
-    const out = await res.json();
-    lsSet(GH.shaKey, out.content?.sha || null);
-    lsSet(GH.hashKey, hash);
+    lsSet(GH.hashKey, hashText(body));
     setSyncStatus(true, '同期しました');
+    return { ok: true, added };
   } catch (e) {
     setSyncStatus(false, '通信できませんでした。電波が戻ったら自動で送ります');
+    return { ok: false };
   } finally {
     syncing = false;
     if (syncAgain) { syncAgain = false; requestSync(); }
@@ -1414,14 +1438,22 @@ function fromBase64Utf8(b64) {
   const bin = atob(b64.replace(/\s/g, ''));
   return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
 }
+function deletedMarks() { return (data.deleted ||= { sessions: {}, body: {} }); }
 function mergeRemote(remote) {
   const localEmpty = !data.sessions.length && !data.body.length;
   const ids = new Set(data.sessions.map(x => x.id));
+  if (data.draft) ids.add(data.draft.id); // 「続きを記録」中の記録は一覧から外れているが、手元にあるものとして扱う
   const dates = new Set(data.body.map(b => b.date));
-  const added = (remote.sessions || []).filter(x => !ids.has(x.id)).length + (remote.body || []).filter(b => !dates.has(b.date)).length;
+  // 消した印：手元に同じ記録があるとき（元に戻したとき）は手元を優先して印を外す
+  const del = deletedMarks(), rdel = remote.deleted || {};
+  for (const [id, at] of Object.entries(rdel.sessions || {})) if (!ids.has(id)) del.sessions[id] = at;
+  for (const [d, at] of Object.entries(rdel.body || {})) if (!dates.has(d)) del.body[d] = at;
+  const newS = (remote.sessions || []).filter(x => !ids.has(x.id) && !del.sessions[x.id]);
+  const newB = (remote.body || []).filter(b => !dates.has(b.date) && !del.body[b.date]);
+  if (!newS.length && !newB.length && !localEmpty) { save(); return 0; }
   const merged = clone(data);
-  merged.sessions = data.sessions.concat((remote.sessions || []).filter(x => !ids.has(x.id)));
-  merged.body = data.body.concat((remote.body || []).filter(b => !dates.has(b.date))).sort((a, b) => a.date < b.date ? -1 : 1);
+  merged.sessions = data.sessions.concat(newS);
+  merged.body = data.body.concat(newB).sort((a, b) => a.date < b.date ? -1 : 1);
   if (localEmpty) { // 入れ直した直後：メニュー・設定・自作種目も GitHub の方を使う
     merged.customTemplates = remote.customTemplates ?? null;
     merged.customExercises = remote.customExercises || [];
@@ -1430,23 +1462,11 @@ function mergeRemote(remote) {
     merged.lastExportAt = remote.lastExportAt || null;
     if (!merged.draft && remote.draft) merged.draft = remote.draft;
   }
+  delete merged.syncFormat;
   data = applyMenu(Object.assign(createInitialData(), merged));
+  if (newS.length) recomputePRs();
   save();
-  return added;
-}
-async function pullRemote() {
-  const { owner, repo, token } = syncTarget();
-  if (!token || !owner) return { ok: false };
-  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${GH.path}`;
-  try {
-    const res = await fetch(url, { headers: ghHeaders(token), cache: 'no-store' });
-    if (res.status === 404) return { ok: true, added: 0 }; // まだ何も送っていない
-    if (!res.ok) return { ok: false };
-    const j = await res.json();
-    lsSet(GH.shaKey, j.sha || null);
-    const added = mergeRemote(JSON.parse(fromBase64Utf8(j.content || '')));
-    return { ok: true, added };
-  } catch (e) { return { ok: false }; }
+  return newS.length + newB.length;
 }
 
 function syncSummary() {
@@ -1593,6 +1613,9 @@ function renderWeek() {
 
 function renderSession() {
   const d = data.draft;
+  // 直しているセットが無くなっていたら（完了・破棄・別の操作のあと）直すモードを抜ける
+  const es = ui.editSet, ee = es && d.entries[es.i];
+  if (es && !(ee && (es.kind === 'warm' ? ee.warmups : ee.sets)?.[es.k])) ui.editSet = null;
   const t = findTemplate(d.templateId);
   let html = `<header class="top"><button class="back-ic" data-action="nav" data-to="home" aria-label="ホーム">‹</button><h1 class="s-title">${esc(t.name)}</h1><span class="top-date">${fmtDate(d.date)}</span></header>`;
   if (d.restEnd) {
@@ -1653,10 +1676,12 @@ function renderSession() {
       if (!e.sets.length && i === firstHeavyIndex(t)) html += `<div class="warm-plan" id="warm-${i}">${warmPlanHtml(i, e)}</div>`;
       html += `<div class="chips">`;
       (e.warmups || []).forEach((s, k) => {
-        html += `<button class="chip warm" data-action="delWarm" data-i="${i}" data-k="${k}"><b>W</b>${fmtW(s.w)}×${s.r}</button>`;
+        const sel = ui.editSet?.i === i && ui.editSet.kind === 'warm' && ui.editSet.k === k;
+        html += `<button class="chip warm ${sel ? 'sel' : ''}" data-action="pickSet" data-kind="warm" data-i="${i}" data-k="${k}"><b>W</b>${fmtW(s.w)}×${s.r}</button>`;
       });
       e.sets.forEach((s, k) => {
-        html += `<button class="chip ${ui.flash === `${i}-${k}` ? 'flash' : ''}" data-action="delSet" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? ' 🏆' : ''}</button>`;
+        const sel = ui.editSet?.i === i && ui.editSet.kind === 'set' && ui.editSet.k === k;
+        html += `<button class="chip ${ui.flash === `${i}-${k}` ? 'flash' : ''} ${sel ? 'sel' : ''}" data-action="pickSet" data-kind="set" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? ' 🏆' : ''}</button>`;
       });
       html += `</div>
         <div class="stepper"><label>KG</label><div class="ctrl">
@@ -1669,12 +1694,18 @@ function renderSession() {
           <input data-field="r" data-i="${i}" inputmode="numeric" value="${esc(e.input.r)}">
           <button data-action="step" data-i="${i}" data-f="r" data-d="1">+1</button>
         </div></div>
+        ${ui.editSet?.i === i ? `
+        <button class="primary block big log-btn" data-action="updateSet" data-i="${i}">${ui.editSet.kind === 'warm' ? 'W' : `SET ${ui.editSet.k + 1}`} <span>を直す</span></button>
+        <div class="tools">
+          <button class="chip" data-action="cancelEditSet" data-i="${i}">やめる</button>
+          <button class="chip del-chip" data-action="${ui.editSet.kind === 'warm' ? 'delWarm' : 'delSet'}" data-i="${i}" data-k="${ui.editSet.k}">削除</button>
+        </div>` : `
         <button class="primary block big log-btn" data-action="addSet" data-i="${i}">SET ${e.sets.length + 1} <span>記録</span></button>
         <div class="tools">
           ${e.sets.length ? '' : `<button class="chip" data-action="addWarm" data-i="${i}">W として記録</button>
           <button class="chip" data-action="swapOpen" data-i="${i}">種目を替える</button>`}
           ${e.sets.length ? `<button class="chip pain-btn ${e.pain ? 'on' : ''}" data-action="togglePain" data-i="${i}">⚠ 痛み${e.pain ? 'あり' : ''}</button>` : ''}
-        </div>
+        </div>`}
         <textarea data-field="exNote" data-i="${i}" placeholder="メモ">${esc(e.note)}</textarea>
       </div>`;
     }
@@ -1844,6 +1875,7 @@ function bodyOf(date) { return data.body.find(b => b.date === date); }
 // その日の記録に値を足す（無ければ作る）。保存のたびに日付順に並べ直す
 function putBody(date, fields) {
   const b = bodyOf(date);
+  delete deletedMarks().body[date];
   if (b) Object.assign(b, fields);
   else data.body.push({ date, weight: null, bodyFat: null, ...fields });
   data.body.sort((a, b) => a.date < b.date ? -1 : 1);
@@ -1851,12 +1883,13 @@ function putBody(date, fields) {
 }
 
 function renderWeight() {
-  const t = today();
-  const last = sortedBody().find(b => b.weight != null);
+  const t = ui.bodyDate || today();
+  // その日の記録があればその値、無ければその日より前の最後の値から始める
+  const last = sortedBody().find(b => b.weight != null && b.date <= t);
   const todays = bodyOf(t);
   const w = todays?.weight ?? last?.weight ?? '';
   const bf = todays?.bodyFat ?? '';
-  let html = subHead('home', '体重', `<input type="date" id="bodyDate" value="${t}" class="date-pill">`) + `
+  let html = subHead('home', '体重', `<input type="date" id="bodyDate" value="${t}" max="${today()}" class="date-pill">`) + `
     <div class="card">
       <div class="stepper"><label>KG <span class="hint">朝・トイレの後</span></label><div class="ctrl">
         <button data-action="bodyStep" data-id="bodyWeight" data-d="-0.1">−0.1</button>
@@ -1871,7 +1904,7 @@ function renderWeight() {
   list.forEach((b, k) => {
     const prev = list[k + 1];
     const d = prev ? b.weight - prev.weight : null;
-    html += `<div class="body-row"><span class="sub">${fmtDate(b.date)}</span><b>${fmtW(b.weight)}</b>
+    html += `<div class="body-row ${b.date === t ? 'sel' : ''}" data-action="pickBodyDate" data-date="${b.date}"><span class="sub">${fmtDate(b.date)}</span><b>${fmtW(b.weight)}</b>
       <span class="sub">${d === null ? '' : fmtSigned(d, 1)}${b.bodyFat != null ? ` · ${b.bodyFat}%` : ''}</span>
       <button class="x" data-action="deleteBody" data-date="${b.date}" data-f="weight" aria-label="削除">×</button></div>`;
   });
@@ -1879,10 +1912,10 @@ function renderWeight() {
 }
 
 function renderWaist() {
-  const t = today();
+  const t = ui.bodyDate || today();
   const ws = waistRecords();
-  const v = bodyOf(t)?.waist ?? ws[0]?.waist ?? '';
-  let html = subHead('home', 'ウエスト', `<input type="date" id="bodyDate" value="${t}" class="date-pill">`) + `
+  const v = bodyOf(t)?.waist ?? ws.find(b => b.date <= t)?.waist ?? '';
+  let html = subHead('home', 'ウエスト', `<input type="date" id="bodyDate" value="${t}" max="${today()}" class="date-pill">`) + `
     <div class="card">
       <div class="stepper"><label>CM <span class="hint">へその高さ・息を吐いて力を抜く</span></label><div class="ctrl">
         <button data-action="bodyStep" data-id="bodyWaist" data-d="-0.5">−0.5</button>
@@ -1895,7 +1928,7 @@ function renderWaist() {
   html += `<h2>最近</h2><div class="card list">`;
   ws.slice(0, 12).forEach(b => {
     const base = ws.find(x => daysBetween(x.date, b.date) >= 28);
-    html += `<div class="body-row"><span class="sub">${fmtDate(b.date)}</span><b>${fmtW(b.waist)}</b>
+    html += `<div class="body-row ${b.date === t ? 'sel' : ''}" data-action="pickBodyDate" data-date="${b.date}"><span class="sub">${fmtDate(b.date)}</span><b>${fmtW(b.waist)}</b>
       <span class="sub">${base ? fmtSigned(b.waist - base.waist, 1) + ' 4週' : ''}</span>
       <button class="x" data-action="deleteBody" data-date="${b.date}" data-f="waist" aria-label="削除">×</button></div>`;
   });
@@ -1942,7 +1975,12 @@ function renderSettings() {
    6. 操作（ボタンの data-action 名 → 処理）
    ========================================================= */
 const actions = {
-  nav(ds) { ui.screen = ds.to; if (ds.mode) ui.bodyMode = ds.mode; render(); window.scrollTo(0, 0); },
+  nav(ds) {
+    if (ui.editSet && data.draft) { data.draft.entries[ui.editSet.i].input = ui.editSet.back; ui.editSet = null; save(); }
+    ui.screen = ds.to; if (ds.mode) ui.bodyMode = ds.mode; ui.bodyDate = null; render(); window.scrollTo(0, 0); },
+
+  // 体重・ウエストの「最近」の行を押すと、その日を直せるように上の入力に出す
+  pickBodyDate(ds) { ui.bodyDate = ds.date; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
 
   start(ds) {
     if (data.draft && !confirm('入力途中のセッションを破棄して、新しく始めますか？')) return;
@@ -2024,6 +2062,7 @@ const actions = {
 
   openEx(ds) {
     ui.swapIndex = null;
+    if (ui.editSet && data.draft) { data.draft.entries[ui.editSet.i].input = ui.editSet.back; ui.editSet = null; save(); }
     ui.openIndex = Number(ds.i);
     render();
     document.getElementById('ex-' + ds.i)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -2127,6 +2166,7 @@ const actions = {
   delWarm(ds) {
     const e = data.draft.entries[ds.i];
     const s = e.warmups[ds.k];
+    if (ui.editSet) { e.input = ui.editSet.back; ui.editSet = null; }
     const k = Number(ds.k);
     e.warmups.splice(k, 1);
     save(); render();
@@ -2168,9 +2208,46 @@ const actions = {
 
   testTimer() { startClockTimer(10); },
 
+  /* 記録したセット（W含む）を押す：入力欄にその値を出して「直す」モードにする。削除はこのモードの中から
+     （チップは中身を確かめるつもりで押されやすいので、押しただけでは消さない） */
+  pickSet(ds) {
+    const i = Number(ds.i), k = Number(ds.k), e = data.draft.entries[i];
+    const cur = ui.editSet;
+    if (cur && cur.i === i && cur.k === k && cur.kind === ds.kind) { actions.cancelEditSet(ds); return; } // もう一度押すとやめる
+    const x = (ds.kind === 'warm' ? e.warmups : e.sets)[k];
+    ui.editSet = { i, k, kind: ds.kind, back: cur && cur.i === i ? cur.back : { ...e.input } };
+    e.input = { w: x.w, r: x.r };
+    save(); render();
+  },
+  cancelEditSet(ds) {
+    const e = data.draft.entries[Number(ds.i)];
+    if (ui.editSet?.back) e.input = ui.editSet.back;
+    ui.editSet = null;
+    save(); render();
+  },
+  updateSet(ds) {
+    const i = Number(ds.i), e = data.draft.entries[i], ed = ui.editSet;
+    const w = round2(num(e.input.w)), r = Math.round(num(e.input.r));
+    if (ed.kind === 'warm') {
+      if (!(w >= 0) || !(r >= 1)) { toast('重さと回数を確認してください'); return; }
+      e.warmups[ed.k] = { w, r };
+    } else {
+      if (!checkSet(e.exerciseId, w, r)) return;
+      const others = e.sets.filter((_, k) => k < ed.k);
+      const pr = isPR(e.exerciseId, w, r, others);
+      e.sets[ed.k] = pr ? { w, r, pr: true } : { w, r };
+    }
+    e.input = ed.back;
+    ui.editSet = null;
+    ui.flash = ed.kind === 'set' ? `${i}-${ed.k}` : null; setTimeout(() => { ui.flash = null; }, 800);
+    save(); render();
+    toast(`✓ ${ed.kind === 'warm' ? 'W' : `${ed.k + 1}セット目`} ${fmtW(w)}×${r}`);
+  },
+
   delSet(ds) {
     const e = data.draft.entries[ds.i];
     const s = e.sets[ds.k];
+    if (ui.editSet) { e.input = ui.editSet.back; ui.editSet = null; }
     const k = Number(ds.k), rir = e.rir;
     e.sets.splice(k, 1);
     save(); render();
@@ -2262,10 +2339,11 @@ const actions = {
   deleteSession(ds) {
     const s = data.sessions.find(x => x.id === ds.id);
     data.sessions = data.sessions.filter(x => x.id !== ds.id);
+    deletedMarks().sessions[s.id] = Date.now();
     recomputePRs();
     save();
     ui.screen = 'history'; render();
-    undoToast(`${fmtDate(s.date)} ${findTemplate(s.templateId).name} を削除`, () => { data.sessions.push(s); recomputePRs(); });
+    undoToast(`${fmtDate(s.date)} ${findTemplate(s.templateId).name} を削除`, () => { data.sessions.push(s); delete deletedMarks().sessions[s.id]; recomputePRs(); });
   },
 
   planMonth(ds) {
@@ -2281,22 +2359,18 @@ const actions = {
     lsSet(GH.tokenKey, v);
     lsSet(GH.shaKey, null); lsSet(GH.hashKey, null);
     render(); toast('同期しています…');
-    const pr = await pullRemote();
-    if (!pr.ok) { setSyncStatus(false, 'GitHubの記録を読めませんでした。トークンとリポジトリ名を確認してください'); toast('読み込めませんでした'); return; }
+    const pr = await requestSync(true);
     render();
-    await requestSync(true);
     const st = syncStatus();
-    toast(st?.ok ? (pr.added ? `GitHubから${pr.added}件を戻しました` : '同期しました') : (st?.msg || '同期できませんでした'));
+    toast(pr.ok ? (pr.added ? `GitHubから${pr.added}件を戻しました` : '同期しました') : (st?.msg || '同期できませんでした'));
   },
 
   async syncNow() {
     toast('同期しています…');
-    const pr = await pullRemote();
-    if (!pr.ok) { toast('GitHubの記録を読めませんでした'); return; }
+    const pr = await requestSync(true);
     if (pr.added) render();
-    await requestSync(true);
     const st = syncStatus();
-    toast(st?.ok ? '同期しました' : (st?.msg || '同期できませんでした'));
+    toast(pr.ok ? (pr.added ? `GitHubから${pr.added}件を戻しました` : '同期しました') : (st?.msg || '同期できませんでした'));
   },
 
   clearToken() {
@@ -2419,7 +2493,7 @@ const actions = {
     if (weight < 20 || weight > 300) { toast('体重を確認してください'); return; }
     const bodyFat = bfRaw === '' ? null : round2(num(bfRaw));
     putBody(date, { weight, bodyFat });
-    ui.screen = 'home'; render(); window.scrollTo(0, 0);
+    ui.bodyDate = null; ui.screen = 'home'; render(); window.scrollTo(0, 0);
     toast(`✓ ${fmtDate(date)} ${fmtW(weight)}kg`);
   },
 
@@ -2429,7 +2503,7 @@ const actions = {
     if (!date) { toast('日付を入れてください'); return; }
     if (waist < 40 || waist > 200) { toast('ウエストを確認してください（cm）'); return; }
     putBody(date, { waist });
-    ui.screen = 'home'; render(); window.scrollTo(0, 0);
+    ui.bodyDate = null; ui.screen = 'home'; render(); window.scrollTo(0, 0);
     toast(`✓ ${fmtDate(date)} ${fmtW(waist)}cm`);
   },
 
@@ -2453,9 +2527,10 @@ const actions = {
     if (!b) return;
     const before = { ...b };
     if (ds.f === 'waist') delete b.waist; else { b.weight = null; b.bodyFat = null; }
-    if (b.weight == null && b.waist == null) data.body = data.body.filter(x => x !== b);
+    if (b.weight == null && b.waist == null) { data.body = data.body.filter(x => x !== b); deletedMarks().body[ds.date] = Date.now(); }
     save(); render();
     undoToast(`${fmtDate(ds.date)} を削除`, () => {
+      delete deletedMarks().body[ds.date];
       data.body = data.body.filter(x => x.date !== ds.date).concat([before]).sort((a, c) => a.date < c.date ? -1 : 1);
     });
   },
@@ -2482,6 +2557,13 @@ function importFromFile(file) {
 /* =========================================================
    7. イベントの受け口（画面全体で1つずつ）
    ========================================================= */
+// 体重・ウエストの日付を変えたら、その日の値を出し直す
+document.addEventListener('change', ev => {
+  if (ev.target.id !== 'bodyDate' || !ev.target.value) return;
+  ui.bodyDate = ev.target.value;
+  render();
+});
+
 // 設定の開閉を覚える（再描画しても閉じないように）
 document.addEventListener('toggle', ev => {
   const k = ev.target.dataset?.k;
