@@ -95,6 +95,7 @@
   .hero > * { position: relative; }
   .hero-label { font-family: var(--num); font-size: 13px; letter-spacing: .2em; color: var(--accent); }
   .hero-title { font-size: 30px; font-weight: 900; margin: 2px 0 8px; letter-spacing: .01em; }
+  .hero-sum { color: var(--sub); font-size: 14px; margin: -4px 0 14px; }
   .hero-items { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
   .hero-items span { font-size: 12px; color: var(--sub); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 9px; }
   .go { min-height: 64px; font-family: var(--num); font-size: 24px; letter-spacing: .12em; border-radius: 16px; }
@@ -192,11 +193,10 @@
   .bw-row > div { flex: 1; }
   .bw { font-size: 26px; font-weight: 800; }
   .diff { margin: 6px 0 2px; font-size: 15px; }
-  .body-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; margin-bottom: 6px; }
   .warn { background: #3a2a12; color: #ffc27a; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
 
   /* セッション入力 */
-  .ex { padding: 0; overflow: hidden; }
+  .ex { padding: 0; overflow: hidden; scroll-margin-top: calc(env(safe-area-inset-top) + 12px); }
   .ex-head {
     display: flex; justify-content: space-between; align-items: center;
     width: 100%; background: transparent; border-radius: 0; padding: 0 14px; min-height: 56px;
@@ -296,9 +296,10 @@
   .list-item { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px; background: var(--card); border-color: var(--line); }
   .list-item .t { font-weight: 700; }
   .detail-ex { margin-bottom: 10px; } .detail-ex .down { color: #ffb4b4; }
-  .edit-set { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-  .edit-set .field { width: 4.6em; min-height: 52px; text-align: center; font: inherit; font-size: 18px; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 12px; }
-  .edit-set .danger { margin-left: auto; min-height: 52px; padding: 0 12px; }
+  .edit-set { display: grid; grid-template-columns: 1.6em 1fr 1fr 44px; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .edit-set b { color: var(--accent); font-family: var(--num); }
+  .edit-set .field { width: 100%; min-height: 52px; text-align: center; font-family: var(--num); font-size: 22px; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 12px; }
+  .edit-head { margin-bottom: 2px; } .edit-head span { text-align: center; font-family: var(--num); font-size: 12px; letter-spacing: .12em; color: var(--sub); }
   .detail-ex .n { font-weight: 700; }
   .note { color: var(--sub); font-size: 14px; white-space: pre-wrap; margin-top: 4px; }
 
@@ -312,11 +313,52 @@
   nav button { flex: 1; background: transparent; border: none; border-radius: 0; min-height: 60px; color: var(--sub); font-size: 15px; }
   nav button.active { color: var(--accent); font-weight: 800; }
 
+  #toast.undo { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 18px; white-space: nowrap; }
+  #toast.undo button { min-height: 44px; border-radius: 999px; padding: 0 16px; background: var(--accent); color: var(--ink); font-weight: 800; border: none; }
+  .chip.flash { animation: flash .7s ease-out; }
+  @keyframes flash { 0% { background: var(--accent); color: var(--ink); transform: scale(1.08); } 100% { background: var(--card2); transform: scale(1); } }
+  .back-ic { min-height: 44px; min-width: 44px; padding: 0; margin-left: -8px; background: none; border: none; font-size: 30px; color: var(--sub); line-height: 1; }
+  .top .s-title { flex: 1; }
+  .now-nums { display: grid; grid-template-columns: 1fr 1fr; margin: 6px 0; }
+  .now-nums > div { display: flex; flex-direction: column; }
+  .phases { display: flex; gap: 6px; margin-bottom: 12px; }
+  .phase-row { flex: 1; display: flex; flex-direction: column; gap: 2px; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; padding: 8px 10px; font-size: 12px; color: var(--sub); }
+  .phase-row b { color: var(--text); font-size: 14px; }
+  .phase-row.now { border-color: var(--accent); border-top-color: var(--c); }
+  .date-pill { min-height: 44px; background: var(--card2); color: var(--text); border: none; border-radius: 999px; padding: 0 12px; font: inherit; font-size: 14px; }
+  .hint { letter-spacing: 0; font-family: system-ui, sans-serif; margin-left: 6px; opacity: .8; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card.list { padding: 4px 14px; }
+  .body-row { display: grid; grid-template-columns: 6em 1fr auto 44px; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--line); }
+  .body-row:last-child { border-bottom: none; }
+  .body-row b { font-family: var(--num); font-size: 20px; }
+  .x { min-height: 44px; min-width: 44px; padding: 0; background: none; border: none; color: var(--sub); font-size: 20px; }
+  .set-row, .set-link { border-bottom: 1px solid var(--line); }
+  .set-row:last-child, .set-link:last-child { border-bottom: none; }
+  .set-row summary, .set-link { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; font-size: 16px; }
+  .set-link { width: 100%; background: none; border: none; border-radius: 0; padding: 0; font-weight: 400; color: var(--text); }
+  .set-row summary::-webkit-details-marker { display: none; }
+  .set-row summary .v::after { content: ' ›'; display: inline-block; transition: transform .2s; }
+  .set-row[open] summary .v::after { transform: rotate(90deg); }
+  .set-row .v, .set-link .v { color: var(--sub); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+  .set-row .v.ok { color: var(--ok); } .set-row .v.ng { color: var(--hot); } .set-row .v.due { color: var(--accent); }
+  .set-body { padding: 4px 0 16px; }
+  .plate-chip { min-width: 52px; justify-content: center; }
+  .d-sets { font-family: var(--num); font-size: 18px; }
+  .d-sets .sub, .d-sets .down { font-family: system-ui, sans-serif; font-size: 13px; }
+  .act-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
+  .act-row button { min-height: 52px; }
+  .act-row .del { background: transparent; color: var(--danger); border: 1px solid rgba(255, 90, 78, 0.4); }
+  .lead { color: var(--sub); font-size: 13px; margin: -8px 2px 14px; }
+  body.in-session nav { display: none; }
+  body.in-session .rest { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .top:has(.back-ic) { align-items: center; gap: 4px; }
+  body.in-session main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
   #toast {
     position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 6;
     transform: translateX(-50%); background: rgba(33, 33, 37, 0.96); border: 1px solid var(--line-strong); padding: 10px 18px;
     -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 10px 30px rgba(0,0,0,.45);
-    border-radius: 999px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none;
+    border-radius: 999px; font-size: 15px; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .2s; pointer-events: none;
   }
   #toast.show { opacity: 1; }
 </style>
@@ -418,7 +460,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/6c'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/7b'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -502,7 +544,7 @@ function weekDates(weeksAgo = 0) {
 // その週の体重の平均 { avg, n }（記録が無ければ avg = null）
 function weekWeightAvg(weeksAgo = 0) {
   const days = new Set(weekDates(weeksAgo));
-  const ws = data.body.filter(b => days.has(b.date)).map(b => b.weight);
+  const ws = data.body.filter(b => days.has(b.date)).map(b => b.weight).filter(w => w != null);
   return { avg: ws.length ? ws.reduce((a, w) => a + w, 0) / ws.length : null, n: ws.length };
 }
 
@@ -700,6 +742,17 @@ function shouldAskRir(e, target) { return target ? e.sets.length >= target.sets 
 const RIR_LABELS = { 0: '0回', 1: '1〜2回', 3: '3回以上' };
 function rirText(rir) { return rir == null ? '' : `（余力${RIR_LABELS[rir]}）`; }
 
+// 同じ重量×回数が続くセットをまとめる：75×4, 75×4, 75×4 → 75×4 ×3（🏆 は付いたセットの後ろに出す）
+function groupSets(sets) {
+  const out = [];
+  for (const x of sets) {
+    const key = `${fmtW(x.w)}×${x.r}`, last = out[out.length - 1];
+    if (last && last.key === key && !x.pr && !last.pr) last.n++;
+    else out.push({ key, n: 1, pr: !!x.pr });
+  }
+  return out.map(g => `${g.key}${g.n > 1 ? ` ×${g.n}` : ''}${g.pr ? '🏆' : ''}`).join('  ');
+}
+
 function setsText(sets) {
   return sets.map(s => `${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? '🏆' : ''}`).join(', ');
 }
@@ -730,12 +783,25 @@ function daysSince(isoDateTime) {
 }
 
 let toastTimer;
+let undoFn = null;
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
+  el.classList.remove('undo');
+  undoFn = null;
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+/* 消す操作は確認ダイアログを出さずにすぐ消し、数秒だけ「元に戻す」を出す
+   （毎回の「よろしいですか？」は読まずに押すようになるため。NN/g: Confirmation Dialogs） */
+function undoToast(msg, fn) {
+  const el = document.getElementById('toast');
+  el.innerHTML = `${esc(msg)}<button data-action="undo">元に戻す</button>`;
+  el.classList.add('show', 'undo');
+  undoFn = fn;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.classList.remove('show', 'undo'); undoFn = null; }, 5000);
 }
 
 /* =========================================================
@@ -769,7 +835,9 @@ function render() {
   const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings, body: renderBody, strength: renderStrength,
                     menu: renderMenu, menuEdit: renderMenuEdit, newEx: renderNewEx, plan: renderPlan, muscles: renderMuscles };
   document.getElementById('app').innerHTML = screens[ui.screen]();
-  document.getElementById('tabs').innerHTML = renderTabs();
+  // 記録中は下のタブを出さない（SET ボタンの近くで押し間違えて画面が変わらないように）。ホームへは左上の ‹ で戻る
+  document.getElementById('tabs').innerHTML = ui.screen === 'session' ? '' : renderTabs();
+  document.body.classList.toggle('in-session', ui.screen === 'session');
 }
 
 function renderTabs() {
@@ -866,11 +934,12 @@ function sparkline(series) {
 }
 
 function renderStrength() {
-  let html = `<button data-action="nav" data-to="home">‹ ホーム</button><h1>推定1RM</h1>
-    <div class="sub" style="margin:-8px 0 12px">各回の一番高いセットから計算（重量×(1+回数÷30)、10回以下のセットのみ）。オレンジの点が最高記録。</div>`;
-  for (const id of e1rmExerciseIds()) {
-    html += `<h2>${esc(findExercise(id).name)}</h2><div class="card">${sparkline(e1rmSeries(id))}</div>`;
-  }
+  let html = subHead('home', '推定1RM') + `<div class="lead">各回のベストセットから推定（kg）</div>`;
+  // グラフが描ける種目（2回以上記録）だけ出す。空の枠を何個も並べない
+  const ids = e1rmExerciseIds(), ready = ids.filter(id => e1rmSeries(id).length >= 2);
+  for (const id of ready) html += `<h2>${esc(findExercise(id).name)}</h2><div class="card">${sparkline(e1rmSeries(id))}</div>`;
+  const wait = ids.filter(id => !ready.includes(id));
+  if (wait.length) html += `<div class="card sub tiny">${wait.map(id => esc(findExercise(id).name)).join('・')}：2回記録するとグラフが出ます</div>`;
   return html;
 }
 
@@ -961,10 +1030,9 @@ function renderMuscles() {
   const f = v => v === 0 ? '' : Number.isInteger(v) ? String(v) : v.toFixed(1);
   const maxCell = Math.max(1, ...MUSCLES.flatMap(m => cells[m]));
   const totals = Object.fromEntries(MUSCLES.map(m => [m, cells[m].reduce((a, v) => a + v, 0)]));
-  const scale = Math.max(15, ...Object.values(totals));
   const cols = `grid-template-columns: 4.2em repeat(${days.length}, 1fr) 3.2em`;
-  let html = backBtn('home', 'ホーム') + `<h1>部位別メニュー</h1>
-    <div class="sub" style="margin:-8px 0 12px">通常メニュー1周（週4回）で、どの日にどの部位を何セットやるか。色が濃いほど多い。部位をタップすると種目が出ます。</div>
+  let html = subHead('home', `部位別メニュー`) + `
+    <div class="lead">1周（週4回）のセット数 · 部位をタップで種目</div>
     <div class="card mx">
       <div class="mx-row mx-head" style="${cols}"><span></span>${days.map(t => `<span>${esc(t.name.split(' ')[0])}</span>`).join('')}<span>週</span></div>`;
   for (const m of MUSCLES) {
@@ -977,14 +1045,7 @@ function renderMuscles() {
       `<div>${esc(x.day)}　${esc(x.name)}　${x.sets}セット${x.k < 1 ? `<span class="sub">（補助 ×${x.k} = ${f(x.sets * x.k)}）</span>` : ''}</div>`).join('') : '<div class="sub">この部位を使う種目がありません</div>'}</div>`;
   }
   html += `</div>
-    <h2>週の合計と目安</h2>
-    <div class="card">
-      ${MUSCLES.map(m => `<div class="vol-row"><span>${m}</span>
-        <div class="vol-bar ref"><div style="width:${(totals[m] / scale * 100).toFixed(0)}%" class="${totals[m] >= VOLUME_REF ? 'full' : ''}"></div>
-          <i style="left:${(VOLUME_REF / scale * 100).toFixed(0)}%"></i></div>
-        <span class="vol-num">${f(totals[m]) || '0'}</span></div>`).join('')}
-      <div class="sub" style="font-size:13px;margin-top:6px">縦線＝週${VOLUME_REF}セット。これ以上で筋肥大が大きいという研究があります（Schoenfeld 2017）。減量中に筋肉を「維持」するだけなら、これより少なくても足りるとされます。補助的に使う部位は0.5セットで計算。</div>
-    </div>`;
+    <div class="lead" style="margin-top:10px">週の数字が緑＝週${VOLUME_REF}セット以上（筋肥大の目安・Schoenfeld 2017）。補助で使う部位は0.5で計算</div>`;
   return html;
 }
 
@@ -998,10 +1059,13 @@ function editableItems() {
 }
 function applyMenuExercises() { data.exercises = DEFAULT_EXERCISES.concat(data.customExercises); }
 
-function backBtn(to, label) { return `<button data-action="nav" data-to="${to}">‹ ${label}</button>`; }
+// 下位画面の見出し：左上の ‹ で戻る（タップ領域 44pt）＋タイトルを1行に
+function subHead(to, title, right = '') {
+  return `<header class="top"><button class="back-ic" data-action="nav" data-to="${to}" aria-label="戻る">‹</button><h1 class="s-title">${title}</h1>${right}</header>`;
+}
 
 function renderMenu() {
-  let html = backBtn('settings', '設定') + `<h1>メニュー編集</h1>`;
+  let html = subHead('settings', `メニュー編集`) + ``;
   if (data.draft) return html + `<div class="warn">入力途中のトレーニングがあります。完了（または破棄）してから編集してください。</div>`;
   html += `<div class="sub" style="margin:-8px 0 12px">回数の上限が8回以下の種目は「重い種目」になり、休憩3分・目標 余力2〜3回・推定1RMの対象になります。</div>`;
   for (const t of data.templates) {
@@ -1027,7 +1091,7 @@ function miniStepper(i, f, v) {
 function renderMenuEdit() {
   const t = findTemplate(ui.editId);
   if (data.draft) return renderMenu();
-  let html = backBtn('menu', 'メニュー一覧') + `<h1>${esc(t.name)}</h1>`;
+  let html = subHead('menu', `${esc(t.name)}`) + ``;
   t.items.forEach((it, i) => {
     html += `<div class="card">
       <select data-menu="exercise" data-i="${i}">${exerciseOptions(it.exerciseId)}</select>
@@ -1054,7 +1118,7 @@ function renderMenuEdit() {
 function renderNewEx() {
   const n = ui.newEx;
   const chip = (action, v, on) => `<button class="${on ? 'primary' : ''}" data-action="${action}" data-v="${v}">${v}</button>`;
-  return backBtn(n.back, '戻る') + `<h1>新しい種目</h1>
+  return subHead(n.back, `新しい種目`) + `
     <div class="card">
       <div class="stepper"><label>名前</label><input id="newExName" class="field" value="${esc(n.name)}" placeholder="例：ペックデック"></div>
       <div class="stepper"><label>重量の刻み (kg)</label><div class="wrap-row">${[1, 1.25, 2, 2.5, 5].map(v => chip('newExStep', v, n.step === v)).join('')}</div></div>
@@ -1113,7 +1177,7 @@ function phaseOf(iso) { return PLAN.phases.find(p => p.from <= iso && iso <= p.t
 
 function planStartWeight() {
   const end = addDays(PLAN.start, 6);
-  const ws = data.body.filter(b => b.date >= PLAN.start && b.date <= end).map(b => b.weight);
+  const ws = data.body.filter(b => b.date >= PLAN.start && b.date <= end).map(b => b.weight).filter(w => w != null);
   return ws.length ? ws.reduce((a, w) => a + w, 0) / ws.length : PLAN.startWeight;
 }
 
@@ -1130,7 +1194,7 @@ function planWeeks() {
 
 function weekAvgFrom(mon, minDays = 1) {
   const end = addDays(mon, 6);
-  const ws = data.body.filter(b => b.date >= mon && b.date <= end).map(b => b.weight);
+  const ws = data.body.filter(b => b.date >= mon && b.date <= end).map(b => b.weight).filter(w => w != null);
   return ws.length >= minDays ? ws.reduce((a, w) => a + w, 0) / ws.length : null;
 }
 
@@ -1216,8 +1280,14 @@ function renderPlan() {
     </div>`;
   }
 
-  let html = backBtn('home', 'ホーム') + `<h1>プラン</h1>
-    <div class="sub" style="margin:-8px 0 12px">ゴール：${fmtDate(PLAN.goal)} までに ${esc(PLAN.goalText)}</div>
+  let html = subHead('home', `プラン`) + `
+    <div class="lead">${fmtDate(PLAN.goal)} · ${esc(PLAN.goalText)}</div>
+    ${planNowCard()}
+    <div class="card">${planChart()}</div>
+    <div class="phases">${PLAN.phases.map(p => {
+      const now = p.from <= t && t <= p.to;
+      return `<div class="phase-row ${now ? 'now' : ''}" style="--c:${p.color}"><b>${esc(p.name)}</b><span>${fmtDate(p.from).replace(/\(.\)/, '')}–${fmtDate(p.to).replace(/\(.\)/, '')}</span><span>週−${p.pace}%</span></div>`;
+    }).join('')}</div>
     <div class="card">
       <div class="cal-nav">
         <button data-action="planMonth" data-d="-1" ${canPrev ? '' : 'disabled'}>‹</button>
@@ -1225,20 +1295,27 @@ function renderPlan() {
         <button data-action="planMonth" data-d="1" ${canNext ? '' : 'disabled'}>›</button>
       </div>
       <div class="cal">${'月火水木金土日'.split('').map(w => `<div class="cal-w">${w}</div>`).join('')}${cells}</div>
-      <div class="cal-legend"><span><i class="tr"></i>トレーニング</span><span><u>1〜7日</u> ジムで測る週（トレーニング後に1回）</span><span><i class="ms">体</i>体脂肪を記録</span><span>★ ゴール</span></div>
-    </div>`;
-
-  html += `<h2>期間</h2>`;
-  for (const p of PLAN.phases) {
-    const now = p.from <= t && t <= p.to;
-    html += `<div class="card phase ${now ? 'now' : ''}" style="border-left:6px solid ${p.color}">
-      <div class="t">${esc(p.name)}${now ? '（いまここ）' : ''}</div>
-      <div class="sub">${fmtDate(p.from)}〜${fmtDate(p.to)}　減量 週${p.pace}%</div>
-      <div style="font-size:14px;margin-top:4px">${esc(p.note)}</div></div>`;
-  }
-
-  html += `<h2>目標体重と週平均</h2><div class="card">${planChart()}</div>`;
+      <div class="cal-legend"><span><i class="tr"></i>トレーニング</span><span><u>1〜7日</u> 体組成を測る週</span><span><i class="ms">体</i>体脂肪あり</span><span>★ ゴール</span></div>
+    </div>
+    <details class="others"><summary>調整ルール</summary><div class="sub tiny" style="line-height:1.7">
+      週平均の減りが2週続けて週0.25%未満 → 1日150kcal減らすか歩数+2000。週1%超 → 150kcal増やす（始めて2週間は水分で減りやすいので判定しない）。体組成は毎月1〜7日にジムで、トレーニング後に1回。
+    </div></details>`;
   return html;
+}
+
+// プラン画面の一番上：いまの期間・今週の目標と週平均・先週の判定（ホームのタイルの詳しい版）
+function planNowCard() {
+  const t = today();
+  const ph = phaseOf(t);
+  const wk = planWeeks().find(x => x.mon === mondayOf(t));
+  const avg = weekAvgFrom(mondayOf(t)) ?? weekAvgFrom(addDays(mondayOf(t), -7));
+  const pc = paceStatus();
+  return `<div class="card now-card">
+    <div class="t-label">${ph ? `${esc(ph.name)} · あと${daysBetween(t, ph.to) + 1}日` : 'プラン外'}</div>
+    <div class="now-nums"><div><span class="t-label">今週の目標</span><span class="t-val">${wk ? wk.target.toFixed(1) : '—'}<small>kg</small></span></div>
+      <div><span class="t-label">週平均</span><span class="t-val">${avg === null ? '—' : avg.toFixed(1)}<small>kg</small></span></div></div>
+    ${pc.judge ? `<div class="pace ${pc.judge.cls}">先週 ${fmtPct(pc.last1)}：${esc(pc.judge.text)}</div>` : ''}
+    ${ph ? `<div class="sub tiny" style="margin-top:6px">${esc(ph.note)}</div>` : ''}</div>`;
 }
 
 // 目標体重（線）と週平均（点）の比較グラフ
@@ -1258,7 +1335,7 @@ function planChart() {
   return `<svg viewBox="0 0 ${W} ${H}" class="graph" role="img">${nowLine}
       <polyline points="${line}" fill="none" stroke="var(--sub)" stroke-width="2"/>${dots}</svg>
     <div class="graph-axis"><span>${fmtDate(pts[0].mon)} ${pts[0].target.toFixed(1)}kg</span><span>${fmtDate(last.mon)} ${last.target.toFixed(1)}kg</span></div>
-    <div class="sub" style="font-size:13px;margin-top:4px">線＝目標、オレンジの点＝実際の週平均。週平均の減りが2週続けて週0.25%未満なら1日150kcal減らすか歩数を+2000、週1%を超えたら150kcal増やす（目安）。判定はホームに出ます</div>`;
+    <div class="sub tiny" style="margin-top:4px">線＝目標　● ＝週平均</div>`;
 }
 
 /* 自動同期（GitHubの非公開リポジトリ）
@@ -1266,7 +1343,7 @@ function planChart() {
    - 前回送った内容と同じなら送らない（無駄な通信と更新履歴を増やさない）
    - トークンは記録データとは別の場所に保存する（バックアップのファイルに混ざらないように） */
 const GH = { tokenKey: 'liftlog-gh-token', shaKey: 'liftlog-gh-sha', hashKey: 'liftlog-gh-hash', statusKey: 'liftlog-gh-status', path: 'data.json' };
-const SYNC_ACTIONS = new Set(['finish', 'saveBody', 'deleteBody', 'saveEdit', 'deleteSession', 'discard', 'resetMenu', 'createExercise']);
+const SYNC_ACTIONS = new Set(['finish', 'saveBody', 'saveWaist', 'undo', 'deleteBody', 'saveEdit', 'deleteSession', 'discard', 'resetMenu', 'createExercise']);
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
@@ -1372,24 +1449,23 @@ async function pullRemote() {
   } catch (e) { return { ok: false }; }
 }
 
-function renderSyncCard() {
-  const t = syncTarget();
-  const st = syncStatus();
+function syncSummary() {
+  const t = syncTarget(), st = syncStatus();
   const fmtAt = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
-  const status = !t.token ? '未設定'
-    : !st ? 'まだ同期していません'
-    : `${st.ok ? '✓' : '⚠'} ${esc(st.msg)}（${fmtAt(st.at)}）`;
-  return `<h2>自動同期（GitHub）</h2>
-    <div class="card">
-      <div class="sub" style="margin-bottom:8px">記録を保存したときに、GitHubの非公開リポジトリへ自動で送ります。トークンを保存したときと「今すぐ同期」のときは、GitHubの記録も読み込んで合わせます（アプリを入れ直したときの復元）。</div>
-      <div class="sync-status ${st && !st.ok && t.token ? 'ng' : ''}">状態：${status}</div>
-      <div class="stepper"><label>GitHubのユーザー名</label><input id="syncOwner" class="field" value="${esc(t.owner)}" autocapitalize="off" autocorrect="off"></div>
-      <div class="stepper"><label>リポジトリ名</label><input id="syncRepo" class="field" value="${esc(t.repo)}" autocapitalize="off" autocorrect="off"></div>
+  if (!t.token) return { text: '未設定', cls: 'due' };
+  if (!st) return { text: '未同期', cls: '' };
+  return { text: `${st.ok ? '✓' : '⚠'} ${fmtAt(st.at)}`, cls: st.ok ? 'ok' : 'ng', msg: st.msg };
+}
+function renderSyncBody() {
+  const t = syncTarget(), sm = syncSummary();
+  return `${sm.msg && sm.cls === 'ng' ? `<div class="sync-status ng">${esc(sm.msg)}</div>` : ''}
+      <div class="sub tiny" style="margin-bottom:8px">保存のたびに GitHub（非公開）へ送ります。同期時は GitHub の記録も読み込んで合わせます。</div>
+      <div class="two"><div class="stepper"><label>ユーザー名</label><input id="syncOwner" class="field" value="${esc(t.owner)}" autocapitalize="off" autocorrect="off"></div>
+      <div class="stepper"><label>リポジトリ</label><input id="syncRepo" class="field" value="${esc(t.repo)}" autocapitalize="off" autocorrect="off"></div></div>
       ${t.token
-        ? `<div class="row"><button class="primary" data-action="syncNow">今すぐ同期</button><button class="danger" data-action="clearToken">トークンを削除</button></div>`
-        : `<div class="stepper"><label>アクセストークン（Fine-grained token）</label><input id="ghToken" class="field" type="password" autocapitalize="off" autocorrect="off" placeholder="github_pat_…"></div>
-           <button class="primary block" data-action="saveToken">保存して同期</button>`}
-    </div>`;
+        ? `<div class="row"><button class="primary" data-action="syncNow">今すぐ同期</button><button class="danger" data-action="clearToken">トークン削除</button></div>`
+        : `<div class="stepper"><label>トークン</label><input id="ghToken" class="field" type="password" autocapitalize="off" autocorrect="off" placeholder="github_pat_…"></div>
+           <button class="primary block" data-action="saveToken">保存して同期</button>`}`;
 }
 
 /* ホーム（2026-12 デザイン改訂）
@@ -1428,7 +1504,7 @@ function renderHero() {
   return `<section class="hero">
     <div class="hero-label">NEXT</div>
     <div class="hero-title">${esc(t.name)}</div>
-    <div class="hero-items">${t.items.map(it => `<span>${esc(findExercise(it.exerciseId).name)}</span>`).join('')}</div>
+    <div class="hero-sum">${t.items.length}種目 · ${t.items.reduce((a, it) => a + it.sets, 0)}セット</div>
     <button class="primary block go" data-action="start" data-id="${t.id}">START ▶</button>
     <details class="others"><summary>ほかのメニュー</summary>
       <div class="grid">${others.map(x => `<button data-action="start" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>
@@ -1442,7 +1518,7 @@ function renderBodyTile() {
   const cur = weekWeightAvg(0), prev = weekWeightAvg(1);
   const v = cur.avg ?? prev.avg;
   const d = cur.avg !== null && prev.avg !== null ? (cur.avg - prev.avg) / prev.avg * 100 : null;
-  return `<button class="tile" data-action="nav" data-to="body">
+  return `<button class="tile" data-action="nav" data-to="body" data-mode="weight">
     <span class="t-label">体重 <i>週平均</i></span>
     <span class="t-val">${v === null ? '—' : v.toFixed(1)}<small>kg</small></span>
     ${data.body.some(b => b.date === today() && b.weight) ? `<span class="t-sub ${d === null ? '' : d <= 0 ? 'ok' : 'ng'}">${d === null ? '' : fmtSigned(d, 1, '%') + ' 先週比'}</span>` : '<span class="t-sub due">今日の体重 ＋</span>'}</button>`;
@@ -1454,7 +1530,7 @@ function renderWaistTile() {
   const base = last && ws.find(b => daysBetween(b.date, last.date) >= 28);
   const d = base ? last.waist - base.waist : null;
   const stale = last && daysBetween(last.date, today()) >= 7;
-  return `<button class="tile" data-action="nav" data-to="body">
+  return `<button class="tile" data-action="nav" data-to="body" data-mode="waist">
     <span class="t-label">ウエスト</span>
     <span class="t-val">${last ? fmtW(last.waist) : '—'}<small>cm</small></span>
     <span class="t-sub ${stale || !last ? 'due' : d === null ? '' : d <= 0 ? 'ok' : 'ng'}">${!last || stale ? '今週測る' : d === null ? fmtDate(last.date) : fmtSigned(d, 1, 'cm') + ' 4週'}</span></button>`;
@@ -1466,10 +1542,11 @@ function renderPlanTile() {
   const pc = paceStatus();
   const label = { good: '順調', slow: '減り遅め', fast: '減りすぎ', '': '様子見' };
   const left = Math.max(0, daysBetween(t, PLAN.goal));
+  const avg = weekWeightAvg(0).avg ?? weekWeightAvg(1).avg;
   return `<button class="tile" data-action="nav" data-to="plan">
-    <span class="t-label">目標 <i>あと${left}日</i></span>
-    <span class="t-val">${wk ? wk.target.toFixed(1) : '—'}<small>kg</small></span>
-    <span class="t-sub ${pc.judge ? (pc.judge.cls === 'good' ? 'ok' : pc.judge.cls ? 'ng' : '') : ''}">${pc.judge ? label[pc.judge.cls] : '今週の目標'}</span></button>`;
+    <span class="t-label">目標との差 <i>あと${left}日</i></span>
+    <span class="t-val">${wk && avg !== null ? fmtSigned(avg - wk.target, 1, '') : '—'}<small>kg</small></span>
+    <span class="t-sub ${pc.judge ? (pc.judge.cls === 'good' ? 'ok' : pc.judge.cls ? 'ng' : '') : ''}">${pc.judge ? label[pc.judge.cls] : wk ? `今週 ${wk.target.toFixed(1)}kg` : ''}</span></button>`;
 }
 
 function renderSetsTile() {
@@ -1492,7 +1569,7 @@ function renderLiftsStrip() {
     const ch = e1rmChange(series);
     return `<div class="lift"><span class="l-name">${short[id] || esc(findExercise(id).name)}</span>
       <span class="l-val">${last ? Math.round(last.v) : '—'}</span>
-      <span class="l-ch ${ch === null ? '' : ch >= -3 ? 'ok' : 'ng'}">${ch === null ? '—' : fmtSigned(ch, 1, '%')}</span></div>`;
+      ${ch === null ? '' : `<span class="l-ch ${ch >= -3 ? 'ok' : 'ng'}">${fmtSigned(ch, 1, '%')}</span>`}</div>`;
   }).join('');
   return `<button class="lifts" data-action="nav" data-to="strength"><span class="t-label">推定1RM <i>kg・4週比</i></span><div class="lift-row">${cells}</div></button>`;
 }
@@ -1517,7 +1594,7 @@ function renderWeek() {
 function renderSession() {
   const d = data.draft;
   const t = findTemplate(d.templateId);
-  let html = `<header class="top"><h1 class="s-title">${esc(t.name)}</h1><span class="top-date">${fmtDate(d.date)}</span></header>`;
+  let html = `<header class="top"><button class="back-ic" data-action="nav" data-to="home" aria-label="ホーム">‹</button><h1 class="s-title">${esc(t.name)}</h1><span class="top-date">${fmtDate(d.date)}</span></header>`;
   if (d.restEnd) {
     html += `<div class="rest">
       <span><span id="restText">${restLabel()}</span>${d.restFailed ? '<div class="rest-fail">通知の送信に失敗</div>' : ''}</span>
@@ -1579,7 +1656,7 @@ function renderSession() {
         html += `<button class="chip warm" data-action="delWarm" data-i="${i}" data-k="${k}"><b>W</b>${fmtW(s.w)}×${s.r}</button>`;
       });
       e.sets.forEach((s, k) => {
-        html += `<button class="chip" data-action="delSet" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? ' 🏆' : ''}</button>`;
+        html += `<button class="chip ${ui.flash === `${i}-${k}` ? 'flash' : ''}" data-action="delSet" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? ' 🏆' : ''}</button>`;
       });
       html += `</div>
         <div class="stepper"><label>KG</label><div class="ctrl">
@@ -1607,7 +1684,7 @@ function renderSession() {
   html += `
     <textarea data-field="sessionNote" placeholder="今日のメモ（体調など）">${esc(d.note)}</textarea>
     <div style="height:12px"></div>
-    <button class="primary block big go" data-action="finish">FINISH ✓</button>
+    <button class="primary block big go" data-action="finish">${ui.finishArmed > Date.now() ? 'このまま保存 ✓' : 'FINISH ✓'}</button>
     <button class="text-btn" data-action="discard">${d.resumedFrom ? '追加をやめて元に戻す' : '破棄'}</button>
     ${d.restEnd ? '<div class="rest-space"></div>' : ''}`;
   return html;
@@ -1649,43 +1726,42 @@ function renderDetail() {
   const s = data.sessions.find(s => s.id === ui.detailId);
   if (!s) { ui.screen = 'history'; return renderHistory(); }
   if (ui.editDraft && ui.editDraft.id === s.id) return renderDetailEdit(ui.editDraft);
-  let html = `<button data-action="nav" data-to="history">‹ 履歴</button>
-    <h1 style="margin-top:12px">${fmtDate(s.date)}　${esc(findTemplate(s.templateId).name)}</h1><div class="card">`;
+  let html = subHead('history', esc(findTemplate(s.templateId).name), `<span class="top-date">${fmtDate(s.date)}</span>`) + `<div class="card">`;
   for (const e of s.entries) {
     html += `<div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div>
       ${e.swappedFrom ? `<div class="sub">（${esc(findExercise(e.swappedFrom).name)}の代わり）</div>` : ''}
-      ${e.warmups?.length ? `<div class="sub">W ${esc(setsText(e.warmups))}</div>` : ''}
-      <div>${esc(setsText(e.sets) + rirText(e.rir))}${e.pain ? '<span class="down">　⚠ 関節の痛み</span>' : ''}</div>
+      ${e.warmups?.length ? `<div class="sub tiny">W ${esc(groupSets(e.warmups))}</div>` : ''}
+      <div class="d-sets">${esc(groupSets(e.sets))}<span class="sub">${e.rir != null ? ` · 余力${RIR_LABELS[e.rir]}` : ''}</span>${e.pain ? '<span class="down"> · ⚠ 痛み</span>' : ''}</div>
       ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
   }
   html += `</div>`;
   if (s.note) html += `<div class="card note">${esc(s.note)}</div>`;
-  html += `<button class="primary block" data-action="reopenSession" data-id="${s.id}">続きを記録（セットを追加）</button>
-    <div style="height:8px"></div>
-    <button class="block" data-action="editSession">記録を修正</button>
-    <div style="height:8px"></div>
-    <button class="danger block" data-action="deleteSession" data-id="${s.id}">この記録を削除</button>`;
+  html += `<div class="act-row">
+    <button data-action="reopenSession" data-id="${s.id}">＋ 続き</button>
+    <button data-action="editSession">修正</button>
+    <button class="del" data-action="deleteSession" data-id="${s.id}">削除</button></div>`;
   return html;
 }
 
 // 保存済みの記録の修正画面（日付・重量・回数・セットの削除）。「保存」を押すまで本体には反映しない
 function renderDetailEdit(d) {
-  let html = `<h1>記録を修正</h1>
-    <div class="card"><div class="stepper"><label>日付</label><input type="date" class="field" data-edit="date" value="${d.date}"></div></div>`;
+  // kg・回 は列の見出しに1回だけ。セットの削除は小さい × と「元に戻す」
+  let html = `<header class="top"><button class="back-ic" data-action="cancelEdit" aria-label="やめる">‹</button><h1 class="s-title">修正</h1>
+      <input type="date" class="date-pill" data-edit="date" value="${d.date}"></header>`;
   d.entries.forEach((e, ei) => {
     html += `<div class="card"><div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div></div>`;
+    if (e.sets.length) html += `<div class="edit-set edit-head"><b></b><span>kg</span><span>回</span><i></i></div>`;
     e.sets.forEach((x, k) => {
       html += `<div class="edit-set"><b>${k + 1}</b>
-        <input class="field" inputmode="decimal" data-edit="w" data-e="${ei}" data-k="${k}" value="${fmtW(x.w)}"><span>kg ×</span>
-        <input class="field" inputmode="numeric" data-edit="r" data-e="${ei}" data-k="${k}" value="${x.r}"><span>回</span>
-        <button class="danger" data-action="editDelSet" data-e="${ei}" data-k="${k}">削除</button></div>`;
+        <input class="field" inputmode="decimal" data-edit="w" data-e="${ei}" data-k="${k}" value="${fmtW(x.w)}">
+        <input class="field" inputmode="numeric" data-edit="r" data-e="${ei}" data-k="${k}" value="${x.r}">
+        <button class="x" data-action="editDelSet" data-e="${ei}" data-k="${k}" aria-label="削除">×</button></div>`;
     });
     if (!e.sets.length) html += `<div class="sub">（この種目は保存時に外れます）</div>`;
     html += `</div>`;
   });
   html += `<button class="primary block big" data-action="saveEdit">保存</button>
-    <div style="height:8px"></div>
-    <button class="block" data-action="cancelEdit">キャンセル</button>`;
+    <button class="text-btn" data-action="cancelEdit">やめる</button>`;
   return html;
 }
 
@@ -1758,91 +1834,115 @@ function renderWaistLine() {
 }
 
 // 体重・体脂肪の入力画面
+/* 体重とウエストは別の画面（ホームのタイルからそれぞれ開く）
+   - どちらも前回の値が入った状態から ± で合わせる（キーボードを出さずに片手で入れられる）
+   - 同じ日の記録に足して保存する（体重の日にウエストを足しても、体重は消えない） */
 function renderBody() {
-  const t = today();
-  const last = sortedBody()[0];
-  const todays = data.body.find(b => b.date === t);
-  const w = todays ? todays.weight : (last ? last.weight : '');
-  const bf = todays && todays.bodyFat != null ? todays.bodyFat : '';
-  const wa = todays && todays.waist != null ? todays.waist : '';
-  let html = `<h1>体重を記録</h1>
-    <div class="card">
-      <div class="stepper"><label>日付</label>
-        <input type="date" id="bodyDate" value="${t}" class="field"></div>
-      <div class="stepper"><label>体重 (kg)：家の体重計・朝トイレの後</label>
-        <input id="bodyWeight" inputmode="decimal" value="${esc(w)}" class="field big-num"></div>
-      <div class="stepper"><label>体脂肪率 (%)：量れた日だけ（空欄OK）</label>
-        <input id="bodyFat" inputmode="decimal" value="${esc(bf)}" class="field"></div>
-      <div class="stepper"><label>ウエスト (cm)：週1回・へその高さ・息を吐いて力を抜く（空欄OK）</label>
-        <input id="bodyWaist" inputmode="decimal" value="${esc(wa)}" class="field"></div>
-      <button class="primary block big" data-action="saveBody">保存</button>
-    </div>
-    <h2>最近の記録</h2>`;
-  const list = sortedBody().slice(0, 21);
-  if (!list.length) html += `<p class="sub">まだ記録がありません。</p>`;
-  for (const b of list) {
-    html += `<div class="card body-row">
-      <span>${fmtDate(b.date)}　<b>${fmtW(b.weight)}kg</b>${b.bodyFat != null ? `　<span class="sub">${b.bodyFat}%</span>` : ''}${b.waist != null ? `　<span class="sub">W ${fmtW(b.waist)}cm</span>` : ''}</span>
-      <button class="chip" data-action="deleteBody" data-date="${b.date}">削除</button>
-    </div>`;
-  }
-  return html;
+  return ui.bodyMode === 'waist' ? renderWaist() : renderWeight();
+}
+function bodyOf(date) { return data.body.find(b => b.date === date); }
+// その日の記録に値を足す（無ければ作る）。保存のたびに日付順に並べ直す
+function putBody(date, fields) {
+  const b = bodyOf(date);
+  if (b) Object.assign(b, fields);
+  else data.body.push({ date, weight: null, bodyFat: null, ...fields });
+  data.body.sort((a, b) => a.date < b.date ? -1 : 1);
+  save();
 }
 
+function renderWeight() {
+  const t = today();
+  const last = sortedBody().find(b => b.weight != null);
+  const todays = bodyOf(t);
+  const w = todays?.weight ?? last?.weight ?? '';
+  const bf = todays?.bodyFat ?? '';
+  let html = subHead('home', '体重', `<input type="date" id="bodyDate" value="${t}" class="date-pill">`) + `
+    <div class="card">
+      <div class="stepper"><label>KG <span class="hint">朝・トイレの後</span></label><div class="ctrl">
+        <button data-action="bodyStep" data-id="bodyWeight" data-d="-0.1">−0.1</button>
+        <input id="bodyWeight" inputmode="decimal" value="${esc(w)}">
+        <button data-action="bodyStep" data-id="bodyWeight" data-d="0.1">+0.1</button></div></div>
+      <div class="stepper"><label>体脂肪 % <span class="hint">量れた日だけ</span></label><input id="bodyFat" inputmode="decimal" value="${esc(bf)}" class="field" placeholder="—"></div>
+      <button class="primary block big" data-action="saveBody">保存</button>
+    </div>`;
+  const list = sortedBody().filter(b => b.weight != null).slice(0, 21);
+  if (!list.length) return html;
+  html += `<h2>最近</h2><div class="card list">`;
+  list.forEach((b, k) => {
+    const prev = list[k + 1];
+    const d = prev ? b.weight - prev.weight : null;
+    html += `<div class="body-row"><span class="sub">${fmtDate(b.date)}</span><b>${fmtW(b.weight)}</b>
+      <span class="sub">${d === null ? '' : fmtSigned(d, 1)}${b.bodyFat != null ? ` · ${b.bodyFat}%` : ''}</span>
+      <button class="x" data-action="deleteBody" data-date="${b.date}" data-f="weight" aria-label="削除">×</button></div>`;
+  });
+  return html + '</div>';
+}
+
+function renderWaist() {
+  const t = today();
+  const ws = waistRecords();
+  const v = bodyOf(t)?.waist ?? ws[0]?.waist ?? '';
+  let html = subHead('home', 'ウエスト', `<input type="date" id="bodyDate" value="${t}" class="date-pill">`) + `
+    <div class="card">
+      <div class="stepper"><label>CM <span class="hint">へその高さ・息を吐いて力を抜く</span></label><div class="ctrl">
+        <button data-action="bodyStep" data-id="bodyWaist" data-d="-0.5">−0.5</button>
+        <input id="bodyWaist" inputmode="decimal" value="${esc(v)}">
+        <button data-action="bodyStep" data-id="bodyWaist" data-d="0.5">+0.5</button></div></div>
+      <button class="primary block big" data-action="saveWaist">保存</button>
+      <div class="sub tiny" style="margin-top:8px">週1回。体重より脂肪の減り方がわかります</div>
+    </div>`;
+  if (!ws.length) return html;
+  html += `<h2>最近</h2><div class="card list">`;
+  ws.slice(0, 12).forEach(b => {
+    const base = ws.find(x => daysBetween(x.date, b.date) >= 28);
+    html += `<div class="body-row"><span class="sub">${fmtDate(b.date)}</span><b>${fmtW(b.waist)}</b>
+      <span class="sub">${base ? fmtSigned(b.waist - base.waist, 1) + ' 4週' : ''}</span>
+      <button class="x" data-action="deleteBody" data-date="${b.date}" data-f="waist" aria-label="削除">×</button></div>`;
+  });
+  return html + '</div>';
+}
+
+/* 設定：iOS の「設定」アプリと同じく、項目名と今の値だけの一覧にする。タップで開いて中身を出す
+   （開いている項目は ui.setOpen に覚えて、再描画で閉じないようにする） */
+function setRow(key, label, value, body, cls = '') {
+  return `<details class="set-row" data-k="${key}" ${ui.setOpen?.[key] ? 'open' : ''}>
+    <summary><span>${label}</span><span class="v ${cls}">${value}</span></summary><div class="set-body">${body}</div></details>`;
+}
 function renderSettings() {
   const days = daysSince(data.lastExportAt);
-  const lastText = days === null ? 'まだありません' : days === 0 ? '今日' : `${days}日前`;
+  const lastText = days === null ? '未' : days === 0 ? '今日' : `${days}日前`;
+  const sm = syncSummary();
+  const modeName = { ntfy: 'ntfy', shortcut: '時計', off: 'オフ' }[data.settings.restMode];
+  const plates = [...data.settings.plates].sort((a, b) => b - a);
   return `<header class="top"><h1 class="s-title">設定</h1><span class="top-date">版 ${APP_VERSION}</span></header>
-    <h2>バックアップ</h2>
-    <div class="card">
-      <div class="sub" style="margin-bottom:10px">記録 ${data.sessions.length}件 ／ 最終バックアップ: ${lastText}</div>
-      <button class="primary block" data-action="export">バックアップを保存</button>
-      <div class="sub" style="font-size:13px;margin:6px 0 2px">共有メニューから「"ファイル"に保存」→ iCloud Drive を選ぶと、機種変更しても残ります。</div>
-      <div class="sub" style="font-size:13px">データ保護：${ui.persisted === true ? '有効（自動で消されにくい）' : ui.persisted === false ? '未許可（バックアップをこまめに）' : '確認中'}</div>
-      <div style="height:8px"></div>
-      <button class="block" data-action="importPick">JSONからインポート（上書き）</button>
-      <input type="file" id="importFile" accept="application/json,.json" hidden>
-    </div>
-    ${renderSyncCard()}
-
-    <h2>レストタイマー（BIG3 3分／補助 2分）</h2>
-    <div class="card">
-      <div class="sub" style="margin-bottom:8px">セットを記録したときの休憩終了の知らせ方</div>
-      <div class="row">
-        ${[['ntfy', 'ntfy'], ['shortcut', '時計'], ['off', 'オフ']].map(([m, label]) =>
-          `<button class="${data.settings.restMode === m ? 'primary' : ''}" data-action="setRestMode" data-mode="${m}">${label}</button>`).join('')}
-      </div>
-
-      <h2 style="margin-top:18px">ntfy（おすすめ）</h2>
-      <div class="sub" style="margin-bottom:8px">iPhoneの ntfy アプリで、下の受信先名を購読してください。他のアプリを開いていても通知が届きます（電波が必要）。</div>
+    <div class="card list">
+    ${setRow('sync', '自動同期', sm.text, renderSyncBody(), sm.cls)}
+    ${setRow('backup', 'バックアップ', lastText, `
+      <button class="primary block" data-action="export">ファイルに保存</button>
+      <div class="sub tiny" style="margin:6px 0 10px">共有 →「"ファイル"に保存」→ iCloud Drive。データ保護：${ui.persisted === true ? '有効' : ui.persisted === false ? '未許可' : '確認中'}</div>
+      <button class="block" data-action="importPick">ファイルから読み込む（上書き）</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>`)}
+    ${setRow('rest', 'レスト通知', modeName, `
+      <div class="row">${[['ntfy', 'ntfy'], ['shortcut', '時計'], ['off', 'オフ']].map(([m, label]) =>
+        `<button class="${data.settings.restMode === m ? 'primary' : ''}" data-action="setRestMode" data-mode="${m}">${label}</button>`).join('')}</div>
+      <div class="sub tiny" style="margin:10px 0 6px">ntfy アプリでこの名前を購読（重い種目 3分・補助 2分）</div>
       <div class="topic">${esc(data.settings.ntfyTopic)}</div>
-      <div class="row" style="margin-top:8px">
-        <button data-action="copyTopic">コピー</button>
-        <button data-action="testNtfy">テスト送信</button>
-      </div>
-      <button class="block" style="margin-top:8px" data-action="testNtfyNow">すぐ送信（切り分け用）</button>
-
-      <h2 style="margin-top:18px">時計（予備）</h2>
-      <div class="sub" style="margin-bottom:8px">「ショートカット」App経由で時計のタイマーを起動します。休憩中の帯の「時計で起動」からも使えます。</div>
-      <div class="stepper"><label>ショートカット名</label>
-        <input id="shortcutName" class="field" value="${esc(data.settings.shortcutName)}"></div>
-      <button class="block" data-action="testTimer">時計テスト（10秒）</button>
-    </div>
-    <h2>プレート計算</h2>
-    <div class="card">
-      <div class="sub" style="margin-bottom:8px">バーベル種目で、片側に付けるプレートを表示します。ジムにあるプレートを選んでください。</div>
-      <div class="stepper"><label>バーの重さ (kg)</label><input id="barW" class="field" inputmode="decimal" value="${fmtW(data.settings.barW)}"></div>
-      <div class="chips">${PLATE_CHOICES.map(p => `<button class="chip ${data.settings.plates.includes(p) ? 'primary' : ''}" data-action="togglePlate" data-p="${p}">${fmtW(p)}</button>`).join('')}</div>
-    </div>
-    <h2>メニュー</h2>
-    <button class="block" data-action="nav" data-to="menu">メニュー編集${data.customTemplates ? '（編集済み）' : ''}</button>`;
+      <div class="row" style="margin-top:8px"><button data-action="copyTopic">コピー</button><button data-action="testNtfy">テスト</button><button data-action="testNtfyNow">すぐ送信</button></div>
+      <div class="stepper" style="margin-top:12px"><label>時計用ショートカット名</label><input id="shortcutName" class="field" value="${esc(data.settings.shortcutName)}"></div>
+      <button class="block" data-action="testTimer">時計テスト（10秒）</button>`)}
+    ${setRow('plates', 'プレート', `バー${fmtW(data.settings.barW)} · ${plates.map(fmtW).join('/')}`, `
+      <div class="stepper"><label>バー kg</label><input id="barW" class="field" inputmode="decimal" value="${fmtW(data.settings.barW)}"></div>
+      <div class="sub tiny" style="margin-bottom:6px">ジムにあるプレート</div>
+      <div class="chips">${PLATE_CHOICES.map(p => `<button class="chip plate-chip ${data.settings.plates.includes(p) ? 'primary' : ''}" data-action="togglePlate" data-p="${p}">${fmtW(p)}</button>`).join('')}</div>`)}
+    <button class="set-link" data-action="nav" data-to="menu"><span>メニュー編集</span><span class="v">${data.customTemplates ? '編集済み' : ''} ›</span></button>
+    </div>`;
 }
 
 /* =========================================================
    6. 操作（ボタンの data-action 名 → 処理）
    ========================================================= */
 const actions = {
-  nav(ds) { ui.screen = ds.to; render(); window.scrollTo(0, 0); },
+  nav(ds) { ui.screen = ds.to; if (ds.mode) ui.bodyMode = ds.mode; render(); window.scrollTo(0, 0); },
 
   start(ds) {
     if (data.draft && !confirm('入力途中のセッションを破棄して、新しく始めますか？')) return;
@@ -1926,7 +2026,7 @@ const actions = {
     ui.swapIndex = null;
     ui.openIndex = Number(ds.i);
     render();
-    document.getElementById('ex-' + ds.i).scrollIntoView({ block: 'start', behavior: 'smooth' });
+    document.getElementById('ex-' + ds.i)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   },
 
   step(ds) {
@@ -1950,7 +2050,18 @@ const actions = {
     const e = data.draft.entries[ds.i];
     const v = Number(ds.v);
     e.rir = e.rir === v ? null : v; // もう一度押すと取り消し
-    save(); render();
+    save();
+    // 決めたセット数を終えて余力も答えたら、まだ終わっていない次の種目を自動で開く
+    const t = findTemplate(data.draft.templateId);
+    const i = Number(ds.i);
+    if (e.rir != null && t.items[i] && e.sets.length >= t.items[i].sets) {
+      const n = data.draft.entries.length;
+      for (let k = 1; k < n; k++) {
+        const j = (i + k) % n, x = data.draft.entries[j];
+        if (!(t.items[j] && x.sets.length >= t.items[j].sets)) { setTimeout(() => { if (ui.screen === 'session' && data.draft) actions.openEx({ i: j }); }, 250); break; }
+      }
+    }
+    render();
   },
 
   addSet(ds) {
@@ -1960,6 +2071,7 @@ const actions = {
     if (!checkSet(e.exerciseId, w, r)) return;
     const pr = isPR(e.exerciseId, w, r, e.sets);
     e.sets.push(pr ? { w, r, pr: true } : { w, r });
+    ui.flash = `${ds.i}-${e.sets.length - 1}`; setTimeout(() => { ui.flash = null; }, 800);
     e.rir = null; // 「あと何回」は最後のセットについての答えなので、セットを足したら聞き直す
     const item = findTemplate(data.draft.templateId).items[ds.i];
     const rest = restSeconds(item);
@@ -2015,9 +2127,10 @@ const actions = {
   delWarm(ds) {
     const e = data.draft.entries[ds.i];
     const s = e.warmups[ds.k];
-    if (!confirm(`ウォームアップ（${fmtW(s.w)}×${s.r}）を削除しますか？`)) return;
-    e.warmups.splice(ds.k, 1);
+    const k = Number(ds.k);
+    e.warmups.splice(k, 1);
     save(); render();
+    undoToast(`W ${fmtW(s.w)}×${s.r} を削除`, () => { e.warmups.splice(k, 0, s); });
   },
 
   // 自動起動をオフにしているとき・起動に失敗したときの手動起動
@@ -2058,9 +2171,10 @@ const actions = {
   delSet(ds) {
     const e = data.draft.entries[ds.i];
     const s = e.sets[ds.k];
-    if (!confirm(`${Number(ds.k) + 1}セット目（${fmtW(s.w)}×${s.r}）を削除しますか？`)) return;
-    e.sets.splice(ds.k, 1);
+    const k = Number(ds.k), rir = e.rir;
+    e.sets.splice(k, 1);
     save(); render();
+    undoToast(`${k + 1}セット目 ${fmtW(s.w)}×${s.r} を削除`, () => { e.sets.splice(k, 0, s); e.rir = rir; });
   },
 
   finish() {
@@ -2068,14 +2182,16 @@ const actions = {
     // 余力の入れ忘れ：1回だけ聞く（入れなくても保存はできる）
     const items = findTemplate(d.templateId).items;
     const missing = d.entries.map((e, i) => ({ e, i })).filter(({ e, i }) => shouldAskRir(e, items[i]) && e.rir == null);
-    if (missing.length) {
-      const names = missing.map(({ e }) => findExercise(e.exerciseId).name).join('、');
-      if (confirm(`「あと何回できた？」が未入力です：${names}\n\nOK＝入力に戻る／キャンセル＝このまま保存`)) {
-        ui.openIndex = missing[0].i; ui.swapIndex = null; render();
-        document.getElementById('ex-' + missing[0].i)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        return;
-      }
+    // 1回目：未入力の種目を開いて知らせる（ダイアログは出さない）。5秒以内にもう一度押したらそのまま保存
+    if (missing.length && !(ui.finishArmed > Date.now())) {
+      ui.finishArmed = Date.now() + 5000;
+      ui.openIndex = missing[0].i; ui.swapIndex = null; render();
+      document.getElementById('ex-' + missing[0].i)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      toast(`余力を選んでください（「このまま保存」でも可）`);
+      setTimeout(() => { if (ui.screen === 'session') render(); }, 5100);
+      return;
     }
+    ui.finishArmed = 0;
     cancelRestNtfy();
     const entries = d.entries
       .filter(e => e.sets.length)
@@ -2113,8 +2229,10 @@ const actions = {
   },
 
   editDelSet(ds) {
-    ui.editDraft.entries[ds.e].sets.splice(Number(ds.k), 1);
+    const sets = ui.editDraft.entries[ds.e].sets, k = Number(ds.k), x = sets[k];
+    sets.splice(k, 1);
     render();
+    undoToast(`${k + 1}セット目を削除`, () => { ui.editDraft?.entries[ds.e].sets.splice(k, 0, x); });
   },
 
   cancelEdit() { ui.editDraft = null; render(); window.scrollTo(0, 0); },
@@ -2133,7 +2251,7 @@ const actions = {
       }
     }
     d.entries = d.entries.filter(e => e.sets.length);
-    if (!d.entries.length) { toast('セットが1つもありません。消す場合は「この記録を削除」を使ってください'); return; }
+    if (!d.entries.length) { toast('セットが0です。消すなら詳細画面の「削除」で'); return; }
     data.sessions = data.sessions.map(s => s.id === d.id ? d : s);
     recomputePRs();
     ui.editDraft = null;
@@ -2142,11 +2260,12 @@ const actions = {
   },
 
   deleteSession(ds) {
-    if (!confirm('この記録を削除しますか？元に戻せません。')) return;
-    data.sessions = data.sessions.filter(s => s.id !== ds.id);
+    const s = data.sessions.find(x => x.id === ds.id);
+    data.sessions = data.sessions.filter(x => x.id !== ds.id);
     recomputePRs();
     save();
     ui.screen = 'history'; render();
+    undoToast(`${fmtDate(s.date)} ${findTemplate(s.templateId).name} を削除`, () => { data.sessions.push(s); recomputePRs(); });
   },
 
   planMonth(ds) {
@@ -2299,21 +2418,48 @@ const actions = {
     if (!date) { toast('日付を入れてください'); return; }
     if (weight < 20 || weight > 300) { toast('体重を確認してください'); return; }
     const bodyFat = bfRaw === '' ? null : round2(num(bfRaw));
-    const waRaw = document.getElementById('bodyWaist').value.trim();
-    const waist = waRaw === '' ? null : round2(num(waRaw));
-    if (waist !== null && (waist < 40 || waist > 200)) { toast('ウエストを確認してください（cm）'); return; }
-    data.body = data.body.filter(b => b.date !== date); // 同じ日は上書き
-    data.body.push({ date, weight, bodyFat, ...(waist !== null ? { waist } : {}) });
-    save();
+    putBody(date, { weight, bodyFat });
     ui.screen = 'home'; render(); window.scrollTo(0, 0);
-    toast(`${fmtDate(date)} ${fmtW(weight)}kg を保存しました`);
+    toast(`✓ ${fmtDate(date)} ${fmtW(weight)}kg`);
+  },
+
+  saveWaist() {
+    const date = document.getElementById('bodyDate').value;
+    const waist = round2(num(document.getElementById('bodyWaist').value));
+    if (!date) { toast('日付を入れてください'); return; }
+    if (waist < 40 || waist > 200) { toast('ウエストを確認してください（cm）'); return; }
+    putBody(date, { waist });
+    ui.screen = 'home'; render(); window.scrollTo(0, 0);
+    toast(`✓ ${fmtDate(date)} ${fmtW(waist)}cm`);
+  },
+
+
+  bodyStep(ds) {
+    const el = document.getElementById(ds.id);
+    el.value = fmtW(round2(num(el.value) + Number(ds.d)));
+  },
+
+  undo() {
+    const fn = undoFn;
+    if (!fn) return;
+    undoFn = null;
+    fn(); save(); render();
+    document.getElementById('toast').classList.remove('show', 'undo');
+    requestSync();
   },
 
   deleteBody(ds) {
-    if (!confirm(`${fmtDate(ds.date)} の記録を削除しますか？`)) return;
-    data.body = data.body.filter(b => b.date !== ds.date);
+    const b = bodyOf(ds.date);
+    if (!b) return;
+    const before = { ...b };
+    if (ds.f === 'waist') delete b.waist; else { b.weight = null; b.bodyFat = null; }
+    if (b.weight == null && b.waist == null) data.body = data.body.filter(x => x !== b);
     save(); render();
+    undoToast(`${fmtDate(ds.date)} を削除`, () => {
+      data.body = data.body.filter(x => x.date !== ds.date).concat([before]).sort((a, c) => a.date < c.date ? -1 : 1);
+    });
   },
+
 };
 
 function importFromFile(file) {
@@ -2336,6 +2482,12 @@ function importFromFile(file) {
 /* =========================================================
    7. イベントの受け口（画面全体で1つずつ）
    ========================================================= */
+// 設定の開閉を覚える（再描画しても閉じないように）
+document.addEventListener('toggle', ev => {
+  const k = ev.target.dataset?.k;
+  if (k) (ui.setOpen ||= {})[k] = ev.target.open;
+}, true);
+
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-action]');
   if (!el) return;
