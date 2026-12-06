@@ -132,6 +132,9 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .chip { min-height: 56px; padding: 0 12px; font-size: 15px; background: var(--card2); }
   .chip b { color: var(--accent); margin-right: 4px; }
+  .chip.warm { color: var(--sub); border: 1px dashed var(--sub); background: transparent; }
+  .chip.warm b { color: var(--sub); }
+  .warm-btn { margin-top: 8px; }
   /* 休憩表示はタブの上に固定（片手の親指が届きやすい下側に置く） */
   .rest {
     position: fixed; left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 5;
@@ -288,7 +291,8 @@ const DEFAULT_TEMPLATES = [
    data = {
      version, exercises, templates,
      sessions: [{ id, date, templateId, note,
-                  entries: [{ exerciseId, note, sets: [{ w, r, rpe }], rir }] }],
+                  entries: [{ exerciseId, note, sets: [{ w, r, rpe }], warmups?: [{ w, r }], rir }] }],
+   - warmups: ウォームアップのセット。sets とは別に持つので、次回の提案・週間セット数・自己ベスト・推定1RMには入らない
    - rir: 最後のセットのあと「あと何回できた？」（0 / 1＝1〜2回 / 3＝3回以上 / null＝未回答）
    - rpe: 旧方式（セットごとのRPE）。過去の記録の表示用に残している
      draft: 入力途中のセッション（無ければ null）,
@@ -1186,6 +1190,9 @@ function renderSession() {
         html += `<div class="progress hold"><span>前回は上限に届いたが限界（余力0回）→ 同じ重量でもう一度</span></div>`;
       }
       html += `<div class="chips">`;
+      (e.warmups || []).forEach((s, k) => {
+        html += `<button class="chip warm" data-action="delWarm" data-i="${i}" data-k="${k}"><b>W</b>${fmtW(s.w)}×${s.r}</button>`;
+      });
       e.sets.forEach((s, k) => {
         html += `<button class="chip" data-action="delSet" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? ' 🏆' : ''}</button>`;
       });
@@ -1201,6 +1208,7 @@ function renderSession() {
           <button data-action="step" data-i="${i}" data-f="r" data-d="1">+1</button>
         </div></div>
         <button class="primary block big" data-action="addSet" data-i="${i}">${e.sets.length + 1}セット目を記録</button>
+        ${e.sets.length ? '' : `<button class="block warm-btn" data-action="addWarm" data-i="${i}">ウォームアップとして記録</button>`}
         <textarea data-field="exNote" data-i="${i}" placeholder="種目メモ（フォーム、ベルト等）">${esc(e.note)}</textarea>
       </div>`;
     }
@@ -1258,6 +1266,7 @@ function renderDetail() {
   for (const e of s.entries) {
     html += `<div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div>
       ${e.swappedFrom ? `<div class="sub">（${esc(findExercise(e.swappedFrom).name)}の代わり）</div>` : ''}
+      ${e.warmups?.length ? `<div class="sub">W ${esc(setsText(e.warmups))}</div>` : ''}
       <div>${esc(setsText(e.sets) + rirText(e.rir))}</div>
       ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
   }
@@ -1457,6 +1466,7 @@ const actions = {
       const ref = lastSet || prev?.sets[0];
       return {
         exerciseId: e?.exerciseId ?? it.exerciseId, note: e?.note ?? '', sets: clone(e?.sets ?? []), rir: e?.rir ?? null,
+        ...(e?.warmups?.length ? { warmups: clone(e.warmups) } : {}),
         ...(e?.swappedFrom ? { swappedFrom: e.swappedFrom } : {}),
         input: { w: ref ? ref.w : (it?.startW ?? 0), r: ref ? ref.r : (it?.repMin ?? 8) },
       };
@@ -1483,6 +1493,7 @@ const actions = {
     const original = e.swappedFrom || e.exerciseId;
     e.exerciseId = ds.id;
     e.swappedFrom = ds.id === original ? null : original;
+    delete e.warmups; // 別の種目のウォームアップなので外す
     // 入力欄の初期値：替えた種目の前回の1セット目（無ければ0kg）× 目標回数の下限
     const item = findTemplate(data.draft.templateId).items[i];
     const prev = lastRecordOf(ds.id, item);
@@ -1554,6 +1565,25 @@ const actions = {
     }
   },
 
+  // ウォームアップ：本番のセットとは別に残す。休憩タイマー・入力ミスの確認・自己ベスト判定はしない
+  addWarm(ds) {
+    const e = data.draft.entries[ds.i];
+    const w = round2(num(e.input.w));
+    const r = Math.round(num(e.input.r));
+    if (!(r > 0)) { toast('回数を入れてください'); return; }
+    (e.warmups ||= []).push({ w, r });
+    save(); render();
+    toast(`ウォームアップ：${fmtW(w)}kg × ${r}（計算には入りません）`);
+  },
+
+  delWarm(ds) {
+    const e = data.draft.entries[ds.i];
+    const s = e.warmups[ds.k];
+    if (!confirm(`ウォームアップ（${fmtW(s.w)}×${s.r}）を削除しますか？`)) return;
+    e.warmups.splice(ds.k, 1);
+    save(); render();
+  },
+
   // 自動起動をオフにしているとき・起動に失敗したときの手動起動
   clockTimer() {
     const remain = Math.ceil((data.draft.restEnd - Date.now()) / 1000);
@@ -1608,6 +1638,7 @@ const actions = {
     const entries = d.entries
       .filter(e => e.sets.length)
       .map(e => ({ exerciseId: e.exerciseId, note: e.note, sets: e.sets, rir: e.rir ?? null,
+                    ...(e.warmups?.length ? { warmups: e.warmups } : {}),
                     ...(e.swappedFrom ? { swappedFrom: e.swappedFrom } : {}) }));
     if (!entries.length) {
       if (confirm('記録したセットがありません。このセッションを破棄しますか？')) actions.discard(null, true);
