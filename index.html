@@ -142,6 +142,8 @@
   }
   .rest .chip { background: #3b2f5c; color: #fff; }
   .rest-space { height: 76px; }
+  .sync-status { font-size: 14px; margin-bottom: 10px; color: var(--ok); }
+  .sync-status.ng { color: #ffb4b4; }
   .rest-fail { font-size: 13px; color: #ffb4b4; font-weight: 400; }
   .topic { font-family: ui-monospace, Menlo, monospace; font-size: 14px; background: var(--bg); border-radius: 10px; padding: 10px; word-break: break-all; user-select: all; }
   .progress {
@@ -962,6 +964,94 @@ function planChart() {
     <div class="sub" style="font-size:13px;margin-top:4px">線＝目標、オレンジの点＝実際の週平均。目標より0.3kg以上重い週が2週続いたら、1日100〜200kcal減らすか歩く量を増やす（目安）</div>`;
 }
 
+/* 自動同期（GitHubの非公開リポジトリ）
+   - iPhone → GitHub への片方向。保存・体重記録などのあとと、起動時・電波が戻ったときに送る
+   - 前回送った内容と同じなら送らない（無駄な通信と更新履歴を増やさない）
+   - トークンは記録データとは別の場所に保存する（バックアップのファイルに混ざらないように） */
+const GH = { tokenKey: 'liftlog-gh-token', shaKey: 'liftlog-gh-sha', hashKey: 'liftlog-gh-hash', statusKey: 'liftlog-gh-status', path: 'data.json' };
+const SYNC_ACTIONS = new Set(['finish', 'saveBody', 'deleteBody', 'saveEdit', 'deleteSession', 'discard', 'resetMenu', 'createExercise']);
+
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
+
+function guessOwner() { const h = location.hostname; return h.endsWith('.github.io') ? h.split('.')[0] : ''; }
+function syncTarget() {
+  return { owner: data.settings.syncOwner || guessOwner(), repo: data.settings.syncRepo || 'liftlog-data', token: lsGet(GH.tokenKey) };
+}
+function syncStatus() { try { return JSON.parse(lsGet(GH.statusKey)) || null; } catch (e) { return null; } }
+function setSyncStatus(ok, msg) { lsSet(GH.statusKey, JSON.stringify({ ok, msg, at: new Date().toISOString() })); if (ui.screen === 'settings') render(); }
+
+function hashText(str) { let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33 + str.charCodeAt(i)) | 0; return String(h) + ':' + str.length; }
+function toBase64Utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function ghHeaders(token) {
+  return { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+}
+
+let syncing = false, syncAgain = false;
+async function requestSync(force) {
+  const { owner, repo, token } = syncTarget();
+  if (!token || !owner) return;
+  const { exercises, templates, ...rest } = data;
+  const json = JSON.stringify(rest, null, 1);
+  const hash = hashText(json);
+  if (!force && hash === lsGet(GH.hashKey)) return; // 変わっていない
+  if (!navigator.onLine) return;                     // 圏外：次の機会に送る
+  if (syncing) { syncAgain = true; return; }
+  syncing = true;
+  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${GH.path}`;
+  const put = sha => fetch(url, { method: 'PUT', headers: ghHeaders(token),
+    body: JSON.stringify({ message: `LiftLog ${new Date().toISOString().slice(0, 16)}`, content: toBase64Utf8(json), ...(sha ? { sha } : {}) }) });
+  try {
+    let res = await put(lsGet(GH.shaKey));
+    if (res.status === 409 || res.status === 422) { // 手元で覚えている版が古い：今の版を聞き直して1回だけやり直す
+      const cur = await fetch(url, { headers: ghHeaders(token) });
+      res = await put(cur.ok ? (await cur.json()).sha : null);
+    }
+    if (!res.ok) {
+      const why = res.status === 401 ? 'トークンが無効か期限切れです。新しいトークンを貼り直してください'
+        : res.status === 403 || res.status === 404 ? 'リポジトリが見つからないか、トークンに書き込み権限がありません'
+        : `GitHubのエラー（${res.status}）`;
+      setSyncStatus(false, why);
+      return;
+    }
+    const out = await res.json();
+    lsSet(GH.shaKey, out.content?.sha || null);
+    lsSet(GH.hashKey, hash);
+    setSyncStatus(true, '同期しました');
+  } catch (e) {
+    setSyncStatus(false, '通信できませんでした。電波が戻ったら自動で送ります');
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; requestSync(); }
+  }
+}
+
+function renderSyncCard() {
+  const t = syncTarget();
+  const st = syncStatus();
+  const fmtAt = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const status = !t.token ? '未設定'
+    : !st ? 'まだ同期していません'
+    : `${st.ok ? '✓' : '⚠'} ${esc(st.msg)}（${fmtAt(st.at)}）`;
+  return `<h2>自動同期（GitHub）</h2>
+    <div class="card">
+      <div class="sub" style="margin-bottom:8px">記録を保存したときに、GitHubの非公開リポジトリへ自動で送ります（iPhone → GitHub の片方向）。</div>
+      <div class="sync-status ${st && !st.ok && t.token ? 'ng' : ''}">状態：${status}</div>
+      <div class="stepper"><label>GitHubのユーザー名</label><input id="syncOwner" class="field" value="${esc(t.owner)}" autocapitalize="off" autocorrect="off"></div>
+      <div class="stepper"><label>リポジトリ名</label><input id="syncRepo" class="field" value="${esc(t.repo)}" autocapitalize="off" autocorrect="off"></div>
+      ${t.token
+        ? `<div class="row"><button class="primary" data-action="syncNow">今すぐ同期</button><button class="danger" data-action="clearToken">トークンを削除</button></div>`
+        : `<div class="stepper"><label>アクセストークン（Fine-grained token）</label><input id="ghToken" class="field" type="password" autocapitalize="off" autocorrect="off" placeholder="github_pat_…"></div>
+           <button class="primary block" data-action="saveToken">保存して同期</button>`}
+    </div>`;
+}
+
 function renderHome() {
   let html = `<h1>LiftLog</h1>`;
   html += renderWeek();
@@ -1281,6 +1371,8 @@ function renderSettings() {
       <button class="block" data-action="importPick">JSONからインポート（上書き）</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
+    ${renderSyncCard()}
+
     <h2>レストタイマー（BIG3 3分／補助 2分）</h2>
     <div class="card">
       <div class="sub" style="margin-bottom:8px">セットを記録したときの休憩終了の知らせ方</div>
@@ -1568,6 +1660,30 @@ const actions = {
     render();
   },
 
+  async saveToken() {
+    const v = document.getElementById('ghToken').value.trim();
+    if (!v) { toast('トークンを貼り付けてください'); return; }
+    lsSet(GH.tokenKey, v);
+    lsSet(GH.shaKey, null); lsSet(GH.hashKey, null);
+    render(); toast('同期しています…');
+    await requestSync(true);
+    const st = syncStatus();
+    toast(st?.ok ? '同期しました' : (st?.msg || '同期できませんでした'));
+  },
+
+  async syncNow() {
+    toast('同期しています…');
+    await requestSync(true);
+    const st = syncStatus();
+    toast(st?.ok ? '同期しました' : (st?.msg || '同期できませんでした'));
+  },
+
+  clearToken() {
+    if (!confirm('このiPhoneからトークンを削除しますか？（GitHubに送ったデータは残ります）')) return;
+    lsSet(GH.tokenKey, null); lsSet(GH.statusKey, null); lsSet(GH.shaKey, null); lsSet(GH.hashKey, null);
+    render();
+  },
+
   editTemplate(ds) { ui.editId = ds.id; ui.screen = 'menuEdit'; render(); window.scrollTo(0, 0); },
 
   menuStep(ds) {
@@ -1707,6 +1823,7 @@ function importFromFile(file) {
     save();
     ui.screen = 'home'; render();
     toast('インポートしました');
+    requestSync();
   };
   reader.readAsText(file);
 }
@@ -1716,7 +1833,10 @@ function importFromFile(file) {
    ========================================================= */
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-action]');
-  if (el) actions[el.dataset.action](el.dataset);
+  if (!el) return;
+  const act = el.dataset.action;
+  const r = actions[act](el.dataset);
+  if (SYNC_ACTIONS.has(act)) Promise.resolve(r).then(() => requestSync());
 });
 
 // 文字入力は再描画しない（再描画するとキーボードが閉じるため）。値の保存だけする
@@ -1744,6 +1864,11 @@ document.addEventListener('change', ev => {
     delete it.startW; // 開始重量は種目ごとの値なので、入れ替えたら消す（前回の記録が無ければ0から）
     save(); render();
   }
+  if (ev.target.id === 'syncOwner' || ev.target.id === 'syncRepo') {
+    data.settings[ev.target.id] = ev.target.value.trim();
+    lsSet(GH.shaKey, null); lsSet(GH.hashKey, null); // 送り先が変わったので、次は最初から送る
+    save(); toast('保存しました');
+  }
   if (ev.target.id === 'shortcutName') {
     data.settings.shortcutName = ev.target.value.trim() || 'LiftLog Timer';
     save(); toast('保存しました');
@@ -1751,6 +1876,10 @@ document.addEventListener('change', ev => {
 });
 
 render();
+
+// 起動時と、電波が戻ったときに、送り残しがあれば送る
+requestSync();
+window.addEventListener('online', () => requestSync());
 
 // 保存データを「自動で消さないで」とブラウザに頼む（容量不足のときに消されにくくなる）
 (async () => {
