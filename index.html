@@ -135,9 +135,11 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .chip { min-height: 56px; padding: 0 12px; font-size: 15px; background: var(--card2); }
   .chip b { color: var(--accent); margin-right: 4px; }
+  .chip.primary { background: var(--accent); color: #111; font-weight: 700; }
   .chip.warm { color: var(--sub); border: 1px dashed var(--sub); background: transparent; }
   .chip.warm b { color: var(--sub); }
   .warm-btn { margin-top: 8px; }
+  .plates { font-size: 14px; margin-top: 6px; } .plates .down { color: #ffb4b4; } .plates .sub { font-size: 13px; }
   .prev-note { background: var(--card2); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px; white-space: pre-wrap; }
   .warm-plan { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
   .warm-plan .chips { margin: 6px 0 8px; }
@@ -318,7 +320,7 @@ function createInitialData() {
 
 // restMode: 'ntfy'（通知アプリに予約送信）| 'shortcut'（時計タイマー）| 'off'
 function defaultSettings() {
-  return { restMode: 'ntfy', ntfyTopic: '', shortcutName: 'LiftLog Timer' };
+  return { restMode: 'ntfy', ntfyTopic: '', shortcutName: 'LiftLog Timer', barW: 20, plates: [20, 15, 10, 5, 2.5, 1.25] };
 }
 
 // ntfy の受信先名：推測されにくいランダムな名前（知っている人は誰でも受信できる仕組みのため）
@@ -477,6 +479,36 @@ function warmupPlan(exerciseId, workW) {
   }
   return out;
 }
+/* プレート計算：片側に付けるプレートを、枚数が少ない組み合わせで出す（使えるプレートとバーの重さは設定で変えられる） */
+const PLATE_CHOICES = [25, 20, 15, 10, 5, 2.5, 2, 1.25, 1, 0.5];
+function platesFor(total) {
+  const bar = data.settings.barW, per = (total - bar) / 2;
+  if (per < -0.001) return { text: `バー（${fmtW(bar)}kg）より軽い重さです` };
+  if (per < 0.001) return { text: 'バーのみ' };
+  const U = 4; // 0.25kg 単位で計算
+  const n = Math.round(per * U), ps = [...data.settings.plates].sort((a, b) => b - a).map(p => Math.round(p * U));
+  const best = new Array(n + 1).fill(null); best[0] = [];
+  for (let v = 1; v <= n; v++) for (const p of ps) {
+    if (p <= v && best[v - p] && (!best[v] || best[v - p].length + 1 < best[v].length)) best[v] = [...best[v - p], p];
+  }
+  let v = n; while (v > 0 && !best[v]) v--; // ぴったり作れないときは、作れるいちばん近い重さ（軽い側）
+  const list = best[v].sort((a, b) => b - a).map(p => fmtW(p / U));
+  const short = (n - v) / U;
+  return { text: `片側 ${list.join(' + ') || 'なし'}`, short };
+}
+
+function platesHtml(e) {
+  if (!BARBELL.has(e.exerciseId)) return '';
+  const pl = platesFor(num(e.input.w));
+  return `${esc(pl.text)}${pl.short ? `<span class="down">（片側あと${fmtW(pl.short)}kg分のプレートがありません）</span>` : ''}<span class="sub">　バー${fmtW(data.settings.barW)}kg</span>`;
+}
+function warmPlanHtml(i, e) {
+  const plan = warmupPlan(e.exerciseId, num(e.input.w)).filter((_, k) => k >= (e.warmups?.length || 0));
+  if (!plan.length) return '';
+  return `<span>ウォームアップ目安（本番 ${fmtW(num(e.input.w))}kg から計算）</span>
+    <div class="chips">${plan.map(x => `<button class="chip" data-action="addWarmPreset" data-i="${i}" data-w="${x.w}" data-r="${x.r}">${fmtW(x.w)}×${x.r} を記録</button>`).join('')}</div>`;
+}
+
 function firstHeavyIndex(t) { return t.items.findIndex(isHeavy); }
 function restSeconds(item) { return item?.rest ?? (isHeavy(item) ? 180 : 120); }
 
@@ -1267,11 +1299,7 @@ function renderSession() {
         html += `<div class="progress hold"><span>前回は上限に届いたが限界（余力0回）→ 同じ重量でもう一度</span></div>`;
       }
       // ウォームアップの目安（最初の重い種目・本番の1セット目を記録する前だけ）。押すとそのまま記録
-      if (!e.sets.length && i === firstHeavyIndex(t)) {
-        const plan = warmupPlan(e.exerciseId, num(e.input.w)).filter((_, k) => k >= (e.warmups?.length || 0));
-        if (plan.length) html += `<div class="warm-plan"><span>ウォームアップ目安（本番 ${fmtW(num(e.input.w))}kg から計算）</span>
-          <div class="chips">${plan.map(x => `<button class="chip" data-action="addWarmPreset" data-i="${i}" data-w="${x.w}" data-r="${x.r}">${fmtW(x.w)}×${x.r} を記録</button>`).join('')}</div></div>`;
-      }
+      if (!e.sets.length && i === firstHeavyIndex(t)) html += `<div class="warm-plan" id="warm-${i}">${warmPlanHtml(i, e)}</div>`;
       html += `<div class="chips">`;
       (e.warmups || []).forEach((s, k) => {
         html += `<button class="chip warm" data-action="delWarm" data-i="${i}" data-k="${k}"><b>W</b>${fmtW(s.w)}×${s.r}</button>`;
@@ -1284,7 +1312,7 @@ function renderSession() {
           <button data-action="step" data-i="${i}" data-f="w" data-d="-1">−${ex.step}</button>
           <input data-field="w" data-i="${i}" inputmode="decimal" value="${esc(e.input.w)}">
           <button data-action="step" data-i="${i}" data-f="w" data-d="1">+${ex.step}</button>
-        </div></div>
+        </div>${BARBELL.has(e.exerciseId) ? `<div class="plates" id="plates-${i}">${platesHtml(e)}</div>` : ''}</div>
         <div class="stepper"><label>回数</label><div class="ctrl">
           <button data-action="step" data-i="${i}" data-f="r" data-d="-1">−1</button>
           <input data-field="r" data-i="${i}" inputmode="numeric" value="${esc(e.input.r)}">
@@ -1523,6 +1551,12 @@ function renderSettings() {
         <input id="shortcutName" class="field" value="${esc(data.settings.shortcutName)}"></div>
       <button class="block" data-action="testTimer">時計テスト（10秒）</button>
     </div>
+    <h2>プレート計算</h2>
+    <div class="card">
+      <div class="sub" style="margin-bottom:8px">バーベル種目で、片側に付けるプレートを表示します。ジムにあるプレートを選んでください。</div>
+      <div class="stepper"><label>バーの重さ (kg)</label><input id="barW" class="field" inputmode="decimal" value="${fmtW(data.settings.barW)}"></div>
+      <div class="chips">${PLATE_CHOICES.map(p => `<button class="chip ${data.settings.plates.includes(p) ? 'primary' : ''}" data-action="togglePlate" data-p="${p}">${fmtW(p)}</button>`).join('')}</div>
+    </div>
     <h2>メニュー</h2>
     <button class="block" data-action="nav" data-to="menu">メニュー編集${data.customTemplates ? '（編集済み）' : ''}</button>`;
 }
@@ -1703,6 +1737,12 @@ const actions = {
   clockTimer() {
     const remain = Math.ceil((data.draft.restEnd - Date.now()) / 1000);
     startClockTimer(remain > 0 ? remain : data.draft.restSec);
+  },
+
+  togglePlate(ds) {
+    const p = Number(ds.p), ps = data.settings.plates;
+    data.settings.plates = ps.includes(p) ? ps.filter(x => x !== p) : [...ps, p];
+    save(); render();
   },
 
   setRestMode(ds) {
@@ -2025,14 +2065,21 @@ document.addEventListener('input', ev => {
   else if (f === 'exNote') data.draft.entries[el.dataset.i].note = el.value;
   else data.draft.entries[el.dataset.i].input[f] = el.value; // w, r, rpe
   save();
+  // 重量を打っている最中も、プレートとウォームアップの表示だけ差し替える（画面全体は描き直さない：キーボードとタップを邪魔しない）
+  if (f === 'w') {
+    const i = el.dataset.i, e = data.draft.entries[i];
+    const pl = document.getElementById('plates-' + i); if (pl) pl.innerHTML = platesHtml(e);
+    const wu = document.getElementById('warm-' + i); if (wu) wu.innerHTML = warmPlanHtml(Number(i), e);
+  }
 });
 
 document.addEventListener('change', ev => {
   if (ev.target.id === 'importFile' && ev.target.files[0]) importFromFile(ev.target.files[0]);
   // 本番の重量を打ち直したら、ウォームアップの目安を計算し直す（入力を終えたときだけ）
-  if (ev.target.dataset.field === 'w' && data.draft) {
-    const i = Number(ev.target.dataset.i);
-    if (!data.draft.entries[i]?.sets.length && i === firstHeavyIndex(findTemplate(data.draft.templateId))) render();
+  if (ev.target.id === 'barW') {
+    const v = num(ev.target.value);
+    data.settings.barW = v > 0 && v < 60 ? round2(v) : 20;
+    save(); render();
   }
   if (ev.target.dataset.menu === 'exercise') {
     const it = editableItems()[ev.target.dataset.i];
