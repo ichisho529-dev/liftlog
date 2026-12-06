@@ -5,19 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#050b16">
 <title>LiftLog</title>
 <style>
+  /* 配色：深い紺の背景＋半透明のパネル＋ティール→スカイのグラデーション（GLOBETROT と同じ系統） */
   :root {
-    --bg: #0f1115;
-    --card: #1a1d24;
-    --card2: #242833;
-    --text: #eef0f4;
-    --sub: #8b92a3;
-    --accent: #ff7a1a;
-    --danger: #ff6369;
-    --ok: #30a46c;
-    --radius: 14px;
+    --bg: #050b16;
+    --card: rgba(13, 24, 41, 0.82);
+    --card2: rgba(148, 197, 255, 0.08);
+    --line: rgba(148, 197, 255, 0.14);
+    --line-strong: rgba(148, 197, 255, 0.3);
+    --text: #eef4ff;
+    --sub: #8ea3bf;
+    --accent: #5eead4;
+    --accent-2: #fbbf24;
+    --grad: linear-gradient(135deg, #5eead4, #38bdf8);
+    --ink: #032b26;
+    --danger: #f87171;
+    --ok: #34d399;
+    --radius: 16px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   /* 連打でズームしない（ダブルタップ拡大を無効化。スクロールとピンチは使える） */
@@ -29,24 +35,37 @@
   html, body { margin: 0; background: var(--bg); color: var(--text); }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
-    font-size: 16px;
+    font-size: 16px; -webkit-font-smoothing: antialiased;
+    background: radial-gradient(900px 620px at 85% -8%, #0e2a47 0%, rgba(5, 11, 22, 0) 62%), radial-gradient(700px 500px at -10% 105%, #0b2236 0%, rgba(5, 11, 22, 0) 60%), var(--bg);
+    background-attachment: fixed;
     padding: env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom));
   }
+  /* 星の点（背景の飾り。固定して動かさない） */
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background-image: radial-gradient(1px 1px at 20% 30%, #fff6, transparent), radial-gradient(1px 1px at 70% 80%, #fff4, transparent), radial-gradient(1px 1px at 40% 70%, #fff3, transparent), radial-gradient(1.5px 1.5px at 85% 15%, #fff7, transparent), radial-gradient(1px 1px at 10% 85%, #fff4, transparent), radial-gradient(1px 1px at 55% 12%, #fff5, transparent);
+    background-size: 380px 380px;
+  }
   main { padding: 16px; max-width: 520px; margin: 0 auto; }
-  h1 { font-size: 22px; margin: 4px 0 12px; }
-  h2 { font-size: 15px; color: var(--sub); margin: 24px 0 8px; font-weight: 600; }
+  h1 { font-size: 24px; margin: 6px 0 14px; letter-spacing: .02em; font-weight: 800; }
+  h1.brand { font-size: 34px; letter-spacing: .06em; margin: 10px 0 16px; }
+  h1.brand span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { font-size: 13px; color: var(--sub); margin: 26px 0 10px; font-weight: 700; letter-spacing: .12em; }
   .sub { color: var(--sub); font-size: 14px; }
-  .card { background: var(--card); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+  .card {
+    background: linear-gradient(180deg, rgba(18, 32, 54, 0.85), var(--card)); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 16px; margin-bottom: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+  }
 
   button {
     font: inherit; color: var(--text); background: var(--card2);
-    border: none; border-radius: 12px; min-height: 52px; padding: 0 16px;
-    cursor: pointer;
+    border: 1px solid var(--line); border-radius: 14px; min-height: 52px; padding: 0 16px;
+    cursor: pointer; transition: transform .12s, background .2s, box-shadow .2s;
   }
-  button:active { opacity: .7; }
-  .primary { background: var(--accent); color: #111; font-weight: 700; }
+  button:active { transform: scale(.97); opacity: .85; }
+  .primary { background: var(--grad); color: var(--ink); font-weight: 800; border-color: transparent; box-shadow: 0 8px 24px rgba(94, 234, 212, 0.25); }
   button:disabled { opacity: .3; }
-  .danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  .danger { background: transparent; color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.5); }
   .block { display: block; width: 100%; }
   .big { min-height: 64px; font-size: 19px; }
   .row { display: flex; gap: 8px; }
@@ -54,21 +73,21 @@
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
   /* ホーム */
-  .next-btn { text-align: left; padding: 14px 16px; min-height: 88px; }
+  .next-btn { text-align: left; padding: 16px 18px; min-height: 96px; border-radius: 20px; box-shadow: 0 12px 34px rgba(56, 189, 248, 0.3); }
   .next-btn .label { font-size: 13px; opacity: .8; }
-  .next-btn .title { font-size: 22px; font-weight: 800; }
+  .next-btn .title { font-size: 24px; font-weight: 900; letter-spacing: .02em; }
   .next-btn .items { font-size: 13px; opacity: .85; margin-top: 2px; }
   .week-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; margin-bottom: 10px; }
   .week-head b { font-size: 26px; }
   .week-head b.goal { color: var(--ok); }
   .days { display: flex; justify-content: space-between; }
   .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; color: var(--sub); }
-  .dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--card2); }
-  .dot.on { background: var(--accent); border-color: var(--accent); }
+  .dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line-strong); }
+  .dot.on { background: var(--grad); border-color: transparent; box-shadow: 0 0 12px rgba(94, 234, 212, 0.5); }
   .dot.today { border-color: var(--text); }
   .stepper .field {
     width: 100%; min-height: 52px; font: inherit; font-size: 18px; font-weight: 400; text-align: left; color: var(--text);
-    background: var(--bg); border: 1px solid var(--card2); border-radius: 12px; padding: 0 12px;
+    background: rgba(0, 8, 20, 0.5); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px;
   }
   .stepper .field.big-num { font-size: 28px; font-weight: 800; text-align: center; }
   .bw-row { display: flex; gap: 16px; }
@@ -79,7 +98,7 @@
   .vol-row { display: grid; grid-template-columns: 4.5em 1fr 5.5em; gap: 8px; align-items: center; padding: 3px 0; font-size: 14px; }
   .vol-bar { height: 10px; background: var(--card2); border-radius: 5px; overflow: hidden; }
   .vol-bar > div { height: 100%; background: var(--sub); border-radius: 5px; }
-  .vol-bar > div.full { background: var(--ok); }
+  .vol-bar > div.full { background: linear-gradient(90deg, #34d399, #5eead4); }
   .vol-bar.ref { position: relative; overflow: visible; }
   .vol-bar.ref i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .7; }
   .mx { padding: 8px 6px; }
@@ -132,6 +151,7 @@
     display: flex; justify-content: space-between; align-items: center;
     width: 100%; background: transparent; border-radius: 0; padding: 0 14px; min-height: 56px;
   }
+  .ex-head, .mx-row, .st-card .ex-head { border: none; }
   .ex-head .name { font-size: 18px; font-weight: 700; }
   .swapped { display: block; font-size: 13px; font-weight: 400; color: var(--sub); }
   .swap-btn { display: block; width: 100%; margin-bottom: 12px; }
@@ -146,7 +166,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .chip { min-height: 56px; padding: 0 12px; font-size: 15px; background: var(--card2); }
   .chip b { color: var(--accent); margin-right: 4px; }
-  .chip.primary { background: var(--accent); color: #111; font-weight: 700; }
+  .chip.primary { background: var(--grad); color: var(--ink); font-weight: 800; border-color: transparent; }
   .chip.warm { color: var(--sub); border: 1px dashed var(--sub); background: transparent; }
   .chip.warm b { color: var(--sub); }
   .warm-btn { margin-top: 8px; }
@@ -162,10 +182,11 @@
     position: fixed; left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 5;
     max-width: 496px; margin: 0 auto;
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    background: #2a2140; color: #d6c8ff; border-radius: 14px; padding: 6px 6px 6px 14px;
-    font-size: 20px; font-weight: 700; box-shadow: 0 4px 16px rgba(0,0,0,.4);
+    background: rgba(30, 24, 8, 0.82); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 18px; padding: 6px 6px 6px 16px;
+    font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   }
-  .rest .chip { background: #3b2f5c; color: #fff; }
+  .rest .chip { background: rgba(251, 191, 36, 0.18); border-color: rgba(251, 191, 36, 0.4); color: #fff; }
   .rest-space { height: 76px; }
   .sync-status { font-size: 14px; margin-bottom: 10px; color: var(--ok); }
   .sync-status.ng { color: #ffb4b4; }
@@ -173,16 +194,16 @@
   .topic { font-family: ui-monospace, Menlo, monospace; font-size: 14px; background: var(--bg); border-radius: 10px; padding: 10px; word-break: break-all; user-select: all; }
   .progress {
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    background: #16301f; color: #8fe0b0; border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px;
+    background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.3); color: #8ff0c6; border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px;
   }
   .progress.hold { background: #2e2a16; color: #e6d48a; }
   /* 余力（RIR）の質問：未回答のときは枠で目立たせ、入力欄より上に出す */
   .rir-ask { border-radius: 12px; padding: 10px; margin-bottom: 12px; background: var(--card2); }
-  .rir-ask.need { outline: 2px solid var(--accent); }
+  .rir-ask.need { outline: 2px solid var(--accent); box-shadow: 0 0 24px rgba(94, 234, 212, 0.2); }
   .rir-ask .q { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
   .rir-ask .row button { min-height: 56px; }
   .rir-badge { color: var(--accent); font-weight: 700; margin-left: 6px; }
-  .progress .chip { flex: none; background: var(--ok); color: #fff; font-weight: 700; }
+  .progress .chip { flex: none; background: var(--ok); color: #032b1c; font-weight: 800; border-color: transparent; }
   .stepper { margin-bottom: 10px; }
   .stepper label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 4px; }
   .stepper .ctrl { display: flex; gap: 8px; }
@@ -190,21 +211,21 @@
   .stepper .ctrl button { width: 72px; min-height: 60px; flex: none; font-size: 18px; font-weight: 700; }
   .stepper input {
     flex: 1; min-width: 0; min-height: 60px; text-align: center; font-size: 28px; font-weight: 800;
-    background: var(--bg); color: var(--text); border: 1px solid var(--card2); border-radius: 12px;
+    background: rgba(0, 8, 20, 0.5); color: var(--text); border: 1px solid var(--line); border-radius: 14px; font-variant-numeric: tabular-nums;
   }
   select, textarea {
     width: 100%; font: inherit; font-size: 16px; color: var(--text);
-    background: var(--bg); border: 1px solid var(--card2); border-radius: 12px; padding: 12px;
+    background: rgba(0, 8, 20, 0.5); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
   }
   select { min-height: 52px; }
   textarea { min-height: 64px; resize: vertical; margin-top: 10px; }
 
   /* 履歴 */
-  .list-item { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px; background: var(--card); }
+  .list-item { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px; background: var(--card); border-color: var(--line); }
   .list-item .t { font-weight: 700; }
   .detail-ex { margin-bottom: 10px; } .detail-ex .down { color: #ffb4b4; }
   .edit-set { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-  .edit-set .field { width: 4.6em; min-height: 52px; text-align: center; font: inherit; font-size: 18px; color: var(--text); background: var(--bg); border: 1px solid var(--card2); border-radius: 12px; }
+  .edit-set .field { width: 4.6em; min-height: 52px; text-align: center; font: inherit; font-size: 18px; color: var(--text); background: rgba(0, 8, 20, 0.5); border: 1px solid var(--line); border-radius: 12px; }
   .edit-set .danger { margin-left: auto; min-height: 52px; padding: 0 12px; }
   .detail-ex .n { font-weight: 700; }
   .note { color: var(--sub); font-size: 14px; white-space: pre-wrap; margin-top: 4px; }
@@ -212,15 +233,17 @@
   /* 下部タブ */
   nav {
     position: fixed; left: 0; right: 0; bottom: 0;
-    display: flex; background: #15181e; border-top: 1px solid var(--card2);
+    display: flex; background: rgba(5, 11, 22, 0.82); border-top: 1px solid var(--line);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
     padding-bottom: env(safe-area-inset-bottom);
   }
-  nav button { flex: 1; background: transparent; border-radius: 0; min-height: 60px; color: var(--sub); font-size: 15px; }
-  nav button.active { color: var(--accent); font-weight: 700; }
+  nav button { flex: 1; background: transparent; border: none; border-radius: 0; min-height: 60px; color: var(--sub); font-size: 15px; }
+  nav button.active { color: var(--accent); font-weight: 800; text-shadow: 0 0 12px rgba(94, 234, 212, 0.5); }
 
   #toast {
     position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 6;
-    transform: translateX(-50%); background: #2d323e; padding: 10px 18px;
+    transform: translateX(-50%); background: rgba(18, 32, 54, 0.92); border: 1px solid var(--line-strong); padding: 10px 18px;
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 10px 30px rgba(0,0,0,.45);
     border-radius: 999px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none;
   }
   #toast.show { opacity: 1; }
@@ -870,7 +893,7 @@ function renderMuscles() {
     const open = ui.muscleOpen === m;
     html += `<button class="mx-row" style="${cols}" data-action="toggleMuscle" data-m="${m}">
       <span class="mx-name">${open ? '▾' : '▸'} ${m}</span>
-      ${cells[m].map(v => `<span class="mx-cell" style="background:rgba(255,122,26,${v ? (0.15 + 0.7 * v / maxCell).toFixed(2) : 0})">${f(v)}</span>`).join('')}
+      ${cells[m].map(v => `<span class="mx-cell" style="background:rgba(94,234,212,${v ? (0.12 + 0.6 * v / maxCell).toFixed(2) : 0})">${f(v)}</span>`).join('')}
       <span class="mx-total ${totals[m] >= VOLUME_REF ? 'ok' : ''}">${f(totals[m]) || '0'}</span></button>`;
     if (open) html += `<div class="mx-detail">${by[m].length ? by[m].map(x =>
       `<div>${esc(x.day)}　${esc(x.name)}　${x.sets}セット${x.k < 1 ? `<span class="sub">（補助 ×${x.k} = ${f(x.sets * x.k)}）</span>` : ''}</div>`).join('') : '<div class="sub">この部位を使う種目がありません</div>'}</div>`;
@@ -1249,7 +1272,7 @@ function renderSyncCard() {
 }
 
 function renderHome() {
-  let html = `<h1>LiftLog</h1>`;
+  let html = `<h1 class="brand">Lift<span>Log</span></h1>`;
   html += renderWeek();
   html += renderPlanSummary();
   html += renderBodySummary();
