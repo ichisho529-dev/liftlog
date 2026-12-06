@@ -91,6 +91,7 @@
   .plan-head { font-size: 17px; font-weight: 700; }
   .pace { margin-top: 8px; border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--card2); }
   .pace.slow { background: #2e2a16; color: #e6d48a; } .pace.fast { background: #3a2020; color: #ffc4c4; } .pace.good { background: #16301f; color: #8fe0b0; }
+  .waist { margin-top: 8px; font-size: 15px; } .waist .ok { color: var(--ok); } .waist .down { color: #ffb4b4; }
   .plan-w { margin-top: 6px; font-size: 15px; } .plan-w .ok { color: var(--ok); } .plan-w .down { color: #ffb4b4; } .plan-w .sub { font-size: 15px; }
   .cal-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .cal-nav button { width: 56px; min-height: 56px; font-size: 22px; }
@@ -306,7 +307,7 @@ const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
 
 function createInitialData() {
-  // body: 体重・体脂肪 [{ date, weight, bodyFat }]（1日1件。体重は家の体重計、体脂肪は量れた日だけ）
+  // body: 体重・体脂肪・ウエスト [{ date, weight, bodyFat, waist? }]（1日1件。体重は家の体重計、体脂肪は量れた日だけ）
   // customTemplates: 編集したメニュー（null＝初期メニューを使う）／customExercises: 自分で作った種目
   return { version: DATA_VERSION, exercises: [], templates: [], sessions: [], body: [], draft: null, lastExportAt: null,
            customTemplates: null, customExercises: [], settings: defaultSettings() };
@@ -1383,9 +1384,30 @@ function renderBodySummary() {
       </div>${diff}
       <div class="sub" style="font-size:13px">目安：週 −0.5〜−0.7%</div>`;
   }
-  return `<div class="card">${body}
+  return `<div class="card">${body}${renderWaistLine()}
     <div style="height:10px"></div>
     <button class="block" data-action="nav" data-to="body">体重を記録</button></div>`;
+}
+
+/* ウエスト（週1回・へその高さ）
+   体重は水分で毎日±1kg動くが、ウエストは脂肪の減り方を反映しやすい。
+   1週ごとだと測り方の誤差に埋もれるので、約4週前の値と比べる */
+function waistRecords() { return sortedBody().filter(b => b.waist != null); } // 新しい順
+function renderWaistLine() {
+  const ws = waistRecords();
+  if (!ws.length) return `<div class="sub" style="font-size:13px;margin-top:8px">ウエスト：週1回、へその高さで測ると脂肪の減り方がわかります</div>`;
+  const last = ws[0];
+  const base = ws.find(b => daysBetween(b.date, last.date) >= 28);
+  const ago = daysBetween(last.date, today());
+  let cmp;
+  if (base) {
+    const d = last.waist - base.waist;
+    cmp = `${fmtDate(base.date)}より <b class="${d <= 0 ? 'ok' : 'down'}">${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(1)}cm</b>`;
+  } else {
+    cmp = `<span class="sub">4週間たつと比べられます</span>`;
+  }
+  return `<div class="waist">ウエスト <b>${fmtW(last.waist)}cm</b>（${fmtDate(last.date)}）　${cmp}
+    ${ago >= 7 ? `<div class="sub" style="font-size:13px">前回から${ago}日。今週も測りましょう</div>` : ''}</div>`;
 }
 
 // 体重・体脂肪の入力画面
@@ -1395,6 +1417,7 @@ function renderBody() {
   const todays = data.body.find(b => b.date === t);
   const w = todays ? todays.weight : (last ? last.weight : '');
   const bf = todays && todays.bodyFat != null ? todays.bodyFat : '';
+  const wa = todays && todays.waist != null ? todays.waist : '';
   let html = `<h1>体重を記録</h1>
     <div class="card">
       <div class="stepper"><label>日付</label>
@@ -1403,6 +1426,8 @@ function renderBody() {
         <input id="bodyWeight" inputmode="decimal" value="${esc(w)}" class="field big-num"></div>
       <div class="stepper"><label>体脂肪率 (%)：量れた日だけ（空欄OK）</label>
         <input id="bodyFat" inputmode="decimal" value="${esc(bf)}" class="field"></div>
+      <div class="stepper"><label>ウエスト (cm)：週1回・へその高さ・息を吐いて力を抜く（空欄OK）</label>
+        <input id="bodyWaist" inputmode="decimal" value="${esc(wa)}" class="field"></div>
       <button class="primary block big" data-action="saveBody">保存</button>
     </div>
     <h2>最近の記録</h2>`;
@@ -1410,7 +1435,7 @@ function renderBody() {
   if (!list.length) html += `<p class="sub">まだ記録がありません。</p>`;
   for (const b of list) {
     html += `<div class="card body-row">
-      <span>${fmtDate(b.date)}　<b>${fmtW(b.weight)}kg</b>${b.bodyFat != null ? `　<span class="sub">${b.bodyFat}%</span>` : ''}</span>
+      <span>${fmtDate(b.date)}　<b>${fmtW(b.weight)}kg</b>${b.bodyFat != null ? `　<span class="sub">${b.bodyFat}%</span>` : ''}${b.waist != null ? `　<span class="sub">W ${fmtW(b.waist)}cm</span>` : ''}</span>
       <button class="chip" data-action="deleteBody" data-date="${b.date}">削除</button>
     </div>`;
   }
@@ -1890,8 +1915,11 @@ const actions = {
     if (!date) { toast('日付を入れてください'); return; }
     if (weight < 20 || weight > 300) { toast('体重を確認してください'); return; }
     const bodyFat = bfRaw === '' ? null : round2(num(bfRaw));
+    const waRaw = document.getElementById('bodyWaist').value.trim();
+    const waist = waRaw === '' ? null : round2(num(waRaw));
+    if (waist !== null && (waist < 40 || waist > 200)) { toast('ウエストを確認してください（cm）'); return; }
     data.body = data.body.filter(b => b.date !== date); // 同じ日は上書き
-    data.body.push({ date, weight, bodyFat });
+    data.body.push({ date, weight, bodyFat, ...(waist !== null ? { waist } : {}) });
     save();
     ui.screen = 'home'; render(); window.scrollTo(0, 0);
     toast(`${fmtDate(date)} ${fmtW(weight)}kg を保存しました`);
