@@ -138,6 +138,7 @@
   .chip.warm { color: var(--sub); border: 1px dashed var(--sub); background: transparent; }
   .chip.warm b { color: var(--sub); }
   .warm-btn { margin-top: 8px; }
+  .prev-note { background: var(--card2); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px; white-space: pre-wrap; }
   .warm-plan { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
   .warm-plan .chips { margin: 6px 0 8px; }
   /* 休憩表示はタブの上に固定（片手の親指が届きやすい下側に置く） */
@@ -438,6 +439,16 @@ function lastRecordOf(exerciseId, item) {
     if (!fallback) fallback = rec;
   }
   return fallback;
+}
+
+// その種目のいちばん新しいメモ（回数の範囲が違う日のメモも使う：ベルト・握り幅などは種目そのものの話なので）
+function lastNoteOf(exerciseId, exceptSessionId) {
+  for (const s of sortedSessions()) {
+    if (s.id === exceptSessionId) continue;
+    const e = s.entries.find(e => e.exerciseId === exerciseId && e.note && e.note.trim());
+    if (e) return { date: s.date, note: e.note.trim() };
+  }
+  return null;
 }
 
 /* レストタイマー
@@ -1234,6 +1245,8 @@ function renderSession() {
     }
     if (open) {
       html += `<div class="ex-body">`;
+      const memo = lastNoteOf(e.exerciseId, d.id);
+      if (memo) html += `<div class="prev-note">📝 前回のメモ（${fmtDate(memo.date)}）：${esc(memo.note)}</div>`;
       // 今日だけ替える：1セット目を記録する前だけ
       if (!e.sets.length) html += `<button class="chip swap-btn" data-action="swapOpen" data-i="${i}">今日だけ替える</button>`;
       if (askRir) html += `<div class="rir-ask ${needRir ? 'need' : ''}">
