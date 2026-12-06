@@ -140,6 +140,9 @@
   .chip.warm b { color: var(--sub); }
   .warm-btn { margin-top: 8px; }
   .plates { font-size: 14px; margin-top: 6px; } .plates .down { color: #ffb4b4; } .plates .sub { font-size: 13px; }
+  .pain-btn { display: block; width: 100%; margin: 8px 0; font-size: 14px; color: var(--sub); }
+  .pain-btn.on { background: #3a2020; color: #ffc4c4; font-weight: 700; }
+  .progress.pain { background: #3a2020; color: #ffc4c4; }
   .prev-note { background: var(--card2); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px; white-space: pre-wrap; }
   .warm-plan { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
   .warm-plan .chips { margin: 6px 0 8px; }
@@ -188,7 +191,7 @@
   /* 履歴 */
   .list-item { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px; background: var(--card); }
   .list-item .t { font-weight: 700; }
-  .detail-ex { margin-bottom: 10px; }
+  .detail-ex { margin-bottom: 10px; } .detail-ex .down { color: #ffb4b4; }
   .edit-set { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
   .edit-set .field { width: 4.6em; min-height: 52px; text-align: center; font: inherit; font-size: 18px; color: var(--text); background: var(--bg); border: 1px solid var(--card2); border-radius: 12px; }
   .edit-set .danger { margin-left: auto; min-height: 52px; padding: 0 12px; }
@@ -301,6 +304,7 @@ const DEFAULT_TEMPLATES = [
      sessions: [{ id, date, templateId, note,
                   entries: [{ exerciseId, note, sets: [{ w, r, rpe }], warmups?: [{ w, r }], rir }] }],
    - warmups: ウォームアップのセット。sets とは別に持つので、次回の提案・週間セット数・自己ベスト・推定1RMには入らない
+   - pain: true＝その種目で関節が痛んだ（2回続いたら種目を替える候補として知らせる）
    - rir: 最後のセットのあと「あと何回できた？」（0 / 1＝1〜2回 / 3＝3回以上 / null＝未回答）
    - rpe: 旧方式（セットごとのRPE）。過去の記録の表示用に残している
      draft: 入力途中のセッション（無ければ null）,
@@ -441,6 +445,19 @@ function lastRecordOf(exerciseId, item) {
     if (!fallback) fallback = rec;
   }
   return fallback;
+}
+
+// 関節の痛み：その種目の直近の記録から、続けて痛みがあった回数を数える
+function painStreak(exerciseId, exceptSessionId) {
+  let n = 0;
+  for (const s of sortedSessions()) {
+    if (s.id === exceptSessionId) continue;
+    const e = s.entries.find(e => e.exerciseId === exerciseId && e.sets.length);
+    if (!e) continue;
+    if (!e.pain) break;
+    n++;
+  }
+  return n;
 }
 
 // その種目のいちばん新しいメモ（回数の範囲が違う日のメモも使う：ベルト・握り幅などは種目そのものの話なので）
@@ -1277,6 +1294,9 @@ function renderSession() {
     }
     if (open) {
       html += `<div class="ex-body">`;
+      const pn = painStreak(e.exerciseId, d.id);
+      if (pn >= 2) html += `<div class="progress pain"><span>⚠ ${pn}回続けて関節の痛みあり → 「今日だけ替える」で別の種目にする候補。痛みが続くなら医療機関へ</span></div>`;
+      else if (pn === 1) html += `<div class="progress hold"><span>前回、関節の痛みあり → 重さは前回以下で、フォームを確認。痛んだらその場でやめる</span></div>`;
       const memo = lastNoteOf(e.exerciseId, d.id);
       if (memo) html += `<div class="prev-note">📝 前回のメモ（${fmtDate(memo.date)}）：${esc(memo.note)}</div>`;
       // 今日だけ替える：1セット目を記録する前だけ
@@ -1320,6 +1340,7 @@ function renderSession() {
         </div></div>
         <button class="primary block big" data-action="addSet" data-i="${i}">${e.sets.length + 1}セット目を記録</button>
         ${e.sets.length ? '' : `<button class="block warm-btn" data-action="addWarm" data-i="${i}">ウォームアップとして記録</button>`}
+        ${e.sets.length ? `<button class="chip pain-btn ${e.pain ? 'on' : ''}" data-action="togglePain" data-i="${i}">${e.pain ? '⚠ 関節の痛みあり（タップで取り消し）' : '関節が痛んだら押す'}</button>` : ''}
         <textarea data-field="exNote" data-i="${i}" placeholder="種目メモ（フォーム、ベルト等）">${esc(e.note)}</textarea>
       </div>`;
     }
@@ -1378,7 +1399,7 @@ function renderDetail() {
     html += `<div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div>
       ${e.swappedFrom ? `<div class="sub">（${esc(findExercise(e.swappedFrom).name)}の代わり）</div>` : ''}
       ${e.warmups?.length ? `<div class="sub">W ${esc(setsText(e.warmups))}</div>` : ''}
-      <div>${esc(setsText(e.sets) + rirText(e.rir))}</div>
+      <div>${esc(setsText(e.sets) + rirText(e.rir))}${e.pain ? '<span class="down">　⚠ 関節の痛み</span>' : ''}</div>
       ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
   }
   html += `</div>`;
@@ -1608,6 +1629,7 @@ const actions = {
       return {
         exerciseId: e?.exerciseId ?? it.exerciseId, note: e?.note ?? '', sets: clone(e?.sets ?? []), rir: e?.rir ?? null,
         ...(e?.warmups?.length ? { warmups: clone(e.warmups) } : {}),
+        ...(e?.pain ? { pain: true } : {}),
         ...(e?.swappedFrom ? { swappedFrom: e.swappedFrom } : {}),
         input: { w: ref ? ref.w : (it?.startW ?? 0), r: ref ? ref.r : (it?.repMin ?? 8) },
       };
@@ -1717,6 +1739,13 @@ const actions = {
     toast(`ウォームアップ：${fmtW(w)}kg × ${r}（計算には入りません）`);
   },
 
+  togglePain(ds) {
+    const e = data.draft.entries[ds.i];
+    e.pain = !e.pain;
+    save(); render();
+    if (e.pain) toast('記録しました。痛みが鋭い・続くときは無理をしないでください');
+  },
+
   addWarmPreset(ds) {
     const e = data.draft.entries[ds.i];
     const w = Number(ds.w), r = Number(ds.r);
@@ -1794,6 +1823,7 @@ const actions = {
       .filter(e => e.sets.length)
       .map(e => ({ exerciseId: e.exerciseId, note: e.note, sets: e.sets, rir: e.rir ?? null,
                     ...(e.warmups?.length ? { warmups: e.warmups } : {}),
+                    ...(e.pain ? { pain: true } : {}),
                     ...(e.swappedFrom ? { swappedFrom: e.swappedFrom } : {}) }));
     if (!entries.length) {
       if (confirm('記録したセットがありません。このセッションを破棄しますか？')) actions.discard(null, true);
