@@ -281,7 +281,7 @@ const DEFAULT_TEMPLATES = [
     { exerciseId: 'squat',        sets: 3, repMin: 4,  repMax: 6 },
     { exerciseId: 'rdl',          sets: 3, repMin: 6,  repMax: 10 },
     { exerciseId: 'leg_curl',     sets: 2, repMin: 10, repMax: 15 },
-    { exerciseId: 'cable_crunch', sets: 3, repMin: 10, repMax: 15 },
+    { exerciseId: 'cable_crunch', sets: 4, repMin: 10, repMax: 15 },
   ]},
   { id: 'u2', kind: 'main', name: 'U2 OHP', items: [
     { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8 },
@@ -294,7 +294,7 @@ const DEFAULT_TEMPLATES = [
     { exerciseId: 'deadlift',   sets: 3, repMin: 3,  repMax: 5 },
     { exerciseId: 'bulgarian',  sets: 3, repMin: 8,  repMax: 12 },
     { exerciseId: 'leg_press',  sets: 2, repMin: 10, repMax: 15 },
-    { exerciseId: 'hanging_lr', sets: 3, repMin: 8,  repMax: 15, startW: 0 },
+    { exerciseId: 'hanging_lr', sets: 4, repMin: 8,  repMax: 15, startW: 0 },
   ]},
   { id: 'x', kind: 'min', name: '最低ライン X', items: [
     { exerciseId: 'squat',  sets: 3, repMin: 4, repMax: 6 },
@@ -985,23 +985,22 @@ function checkSet(exerciseId, w, r, exceptSessionId) {
   return true;
 }
 
-/* 目標日までのプラン（2026-12 合意版）。計画を変えるときはこの表だけ書き換える
+/* 目標日までのプラン（2026-12-06 改訂：ゴールを「腹筋が見える」に変更）。計画を変えるときはこの表だけ書き換える
    - pace: 1週間に減らす体重の割合（%）。週ごとの目標体重はこれを積み重ねて計算する
-   - 3週目以降は 0.6%：1日の不足を約500kcal以内に収める（Murphy 2022）
+   - 最後まで週0.5%：1日の不足は約400kcal。約500kcal以上の不足は筋肉の増加を妨げる（Murphy 2022）ので、その手前に収める
+   - 腹筋が見え始める体脂肪率は男性で約10〜12%と言われる（研究で確かめられた値ではない）。数字より月1の写真で判断する
    - 休み期間は分けない（どんな週でも習慣を続ける方針） */
 const PLAN = {
   start: '2030-01-04', goal: '2030-07-01',
   startWeight: 70.0,                 // 最初の7日間に体重の記録があれば、その平均を使う
-  goalText: '体脂肪を減らす',
+  goalText: '腹筋が見える',
   phases: [
     { name: '慣らし', from: '2030-01-04', to: '2030-01-06', pace: 0.5, color: '#2b3a55',
       note: 'アプリを作る前から慣らしは済ませているので、ここまでで終了' },
-    { name: '本番（減量ゆるめ）', from: '2030-01-07', to: '2030-01-27', pace: 0.5, color: '#1f3d2c',
-      note: '4日ローテを週4回。減量は最初の3週間だけ週0.5%で体を慣らす。どんな週でも最低ライン1回は行く' },
-    { name: '本番', from: '2030-01-28', to: '2030-05-06', pace: 0.6, color: '#1f3d2c',
+    { name: '本番', from: '2030-01-07', to: '2030-05-06', pace: 0.5, color: '#1f3d2c',
       note: '4日ローテを週4回。重量か回数を少しずつ伸ばす。どんな週でも最低ライン1回は行く' },
-    { name: '仕上げ', from: '2030-05-07', to: '2030-07-01', pace: 0.6, color: '#1f3540',
-      note: '同じ内容を続ける。目標に届いたら続けるか判断。目標日のあと1〜2週間かけて維持カロリーへ' },
+    { name: '仕上げ', from: '2030-05-07', to: '2030-07-01', pace: 0.5, color: '#1f3540',
+      note: '同じ内容を続ける。月1の写真で腹筋が見えたら続けるか判断。目標日のあと1〜2週間かけて維持カロリーへ' },
   ],
 };
 
@@ -1534,7 +1533,7 @@ function renderBodySummary() {
         <div><div class="sub">今週平均（${cur.n}日）</div><div class="bw">${f(cur.avg)}</div></div>
         <div><div class="sub">先週平均（${prev.n}日）</div><div class="bw sub">${f(prev.avg)}</div></div>
       </div>${diff}
-      <div class="sub" style="font-size:13px">目安：週 −0.5〜−0.7%</div>`;
+      <div class="sub" style="font-size:13px">目安：週 −0.5%</div>`;
   }
   return `<div class="card">${body}${renderWaistLine()}
     <div style="height:10px"></div>
