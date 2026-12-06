@@ -28,6 +28,15 @@
     --radius: 18px;
     --num: "DIN Alternate", "DIN Condensed", "Bahnschrift", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
   }
+  /* 長押しで文字が選択されたり、メニューが出たりしないように（入力欄は除く） */
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
+  /* 横向き：iPhone の Web アプリは向きを固定できないので、横にしたら「縦にしてください」を出す */
+  .rotate { display: none; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .rotate { display: flex; position: fixed; inset: 0; z-index: 999; background: var(--bg); color: var(--sub); align-items: center; justify-content: center; flex-direction: column; gap: 12px; font-size: 15px; }
+    .rotate b { font-size: 40px; color: var(--accent); }
+  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   /* 連打でズームしない（ダブルタップ拡大を無効化。スクロールとピンチは使える） */
   * { touch-action: manipulation; }
@@ -316,6 +325,7 @@
 <main id="app"></main>
 <nav id="tabs"></nav>
 <div id="toast"></div>
+<div class="rotate"><b>↻</b>縦向きで使ってください</div>
 
 <script>
 'use strict';
@@ -1318,6 +1328,49 @@ async function requestSync(force) {
   }
 }
 
+/* GitHub にある記録を読み込んで、このiPhoneの記録と合わせる
+   - アプリを消して入れ直したとき（このiPhoneの記録が空）に、GitHub の記録をそのまま戻す
+   - 両方に記録があるときは足し合わせる（同じセッション・同じ日の体重はこのiPhoneの方を優先）
+   - 送る前に必ずこれを行うので、空のiPhoneから GitHub の記録を上書きして消すことがない */
+function fromBase64Utf8(b64) {
+  const bin = atob(b64.replace(/\s/g, ''));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+function mergeRemote(remote) {
+  const localEmpty = !data.sessions.length && !data.body.length;
+  const ids = new Set(data.sessions.map(x => x.id));
+  const dates = new Set(data.body.map(b => b.date));
+  const added = (remote.sessions || []).filter(x => !ids.has(x.id)).length + (remote.body || []).filter(b => !dates.has(b.date)).length;
+  const merged = clone(data);
+  merged.sessions = data.sessions.concat((remote.sessions || []).filter(x => !ids.has(x.id)));
+  merged.body = data.body.concat((remote.body || []).filter(b => !dates.has(b.date))).sort((a, b) => a.date < b.date ? -1 : 1);
+  if (localEmpty) { // 入れ直した直後：メニュー・設定・自作種目も GitHub の方を使う
+    merged.customTemplates = remote.customTemplates ?? null;
+    merged.customExercises = remote.customExercises || [];
+    merged.settings = Object.assign(defaultSettings(), remote.settings || {},
+      data.settings.syncOwner ? { syncOwner: data.settings.syncOwner } : {}, data.settings.syncRepo ? { syncRepo: data.settings.syncRepo } : {});
+    merged.lastExportAt = remote.lastExportAt || null;
+    if (!merged.draft && remote.draft) merged.draft = remote.draft;
+  }
+  data = applyMenu(Object.assign(createInitialData(), merged));
+  save();
+  return added;
+}
+async function pullRemote() {
+  const { owner, repo, token } = syncTarget();
+  if (!token || !owner) return { ok: false };
+  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${GH.path}`;
+  try {
+    const res = await fetch(url, { headers: ghHeaders(token), cache: 'no-store' });
+    if (res.status === 404) return { ok: true, added: 0 }; // まだ何も送っていない
+    if (!res.ok) return { ok: false };
+    const j = await res.json();
+    lsSet(GH.shaKey, j.sha || null);
+    const added = mergeRemote(JSON.parse(fromBase64Utf8(j.content || '')));
+    return { ok: true, added };
+  } catch (e) { return { ok: false }; }
+}
+
 function renderSyncCard() {
   const t = syncTarget();
   const st = syncStatus();
@@ -1327,7 +1380,7 @@ function renderSyncCard() {
     : `${st.ok ? '✓' : '⚠'} ${esc(st.msg)}（${fmtAt(st.at)}）`;
   return `<h2>自動同期（GitHub）</h2>
     <div class="card">
-      <div class="sub" style="margin-bottom:8px">記録を保存したときに、GitHubの非公開リポジトリへ自動で送ります（iPhone → GitHub の片方向）。</div>
+      <div class="sub" style="margin-bottom:8px">記録を保存したときに、GitHubの非公開リポジトリへ自動で送ります。トークンを保存したときと「今すぐ同期」のときは、GitHubの記録も読み込んで合わせます（アプリを入れ直したときの復元）。</div>
       <div class="sync-status ${st && !st.ok && t.token ? 'ng' : ''}">状態：${status}</div>
       <div class="stepper"><label>GitHubのユーザー名</label><input id="syncOwner" class="field" value="${esc(t.owner)}" autocapitalize="off" autocorrect="off"></div>
       <div class="stepper"><label>リポジトリ名</label><input id="syncRepo" class="field" value="${esc(t.repo)}" autocapitalize="off" autocorrect="off"></div>
@@ -2108,13 +2161,19 @@ const actions = {
     lsSet(GH.tokenKey, v);
     lsSet(GH.shaKey, null); lsSet(GH.hashKey, null);
     render(); toast('同期しています…');
+    const pr = await pullRemote();
+    if (!pr.ok) { setSyncStatus(false, 'GitHubの記録を読めませんでした。トークンとリポジトリ名を確認してください'); toast('読み込めませんでした'); return; }
+    render();
     await requestSync(true);
     const st = syncStatus();
-    toast(st?.ok ? '同期しました' : (st?.msg || '同期できませんでした'));
+    toast(st?.ok ? (pr.added ? `GitHubから${pr.added}件を戻しました` : '同期しました') : (st?.msg || '同期できませんでした'));
   },
 
   async syncNow() {
     toast('同期しています…');
+    const pr = await pullRemote();
+    if (!pr.ok) { toast('GitHubの記録を読めませんでした'); return; }
+    if (pr.added) render();
     await requestSync(true);
     const st = syncStatus();
     toast(st?.ok ? '同期しました' : (st?.msg || '同期できませんでした'));
