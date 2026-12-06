@@ -4,26 +4,29 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#050b16">
+<meta name="theme-color" content="#0b0b0c">
 <title>LiftLog</title>
 <style>
-  /* 配色：深い紺の背景＋半透明のパネル＋ティール→スカイのグラデーション（GLOBETROT と同じ系統） */
+  /* 配色：ジムの床（マットな黒）＋ボルト（蛍光イエローグリーン）。数字はスコアボード風の細長い書体
+     書体は iPhone に入っているもの（DIN）を使う：圏外でも同じ見た目になる */
   :root {
-    --bg: #050b16;
-    --card: rgba(13, 24, 41, 0.82);
-    --card2: rgba(148, 197, 255, 0.08);
-    --line: rgba(148, 197, 255, 0.14);
-    --line-strong: rgba(148, 197, 255, 0.3);
-    --text: #eef4ff;
-    --sub: #8ea3bf;
-    --accent: #5eead4;
-    --accent-2: #fbbf24;
-    --grad: linear-gradient(135deg, #5eead4, #38bdf8);
-    --ink: #032b26;
-    --danger: #f87171;
-    --ok: #34d399;
-    --radius: 16px;
+    --bg: #0b0b0c;
+    --card: #151517;
+    --card2: #212125;
+    --line: rgba(255, 255, 255, 0.07);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --text: #f4f4f0;
+    --sub: #8f8f8a;
+    --accent: #c8ff2e;
+    --ink: #141a00;
+    --hot: #ff5a36;
+    --danger: #ff5a4e;
+    --ok: #57e08a;
+    --radius: 18px;
+    --num: "DIN Alternate", "DIN Condensed", "Bahnschrift", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   /* 連打でズームしない（ダブルタップ拡大を無効化。スクロールとピンチは使える） */
@@ -36,25 +39,17 @@
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
     font-size: 16px; -webkit-font-smoothing: antialiased;
-    background: radial-gradient(900px 620px at 85% -8%, #0e2a47 0%, rgba(5, 11, 22, 0) 62%), radial-gradient(700px 500px at -10% 105%, #0b2236 0%, rgba(5, 11, 22, 0) 60%), var(--bg);
-    background-attachment: fixed;
+    background: var(--bg);
     padding: env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom));
-  }
-  /* 星の点（背景の飾り。固定して動かさない） */
-  body::before {
-    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: -1;
-    background-image: radial-gradient(1px 1px at 20% 30%, #fff6, transparent), radial-gradient(1px 1px at 70% 80%, #fff4, transparent), radial-gradient(1px 1px at 40% 70%, #fff3, transparent), radial-gradient(1.5px 1.5px at 85% 15%, #fff7, transparent), radial-gradient(1px 1px at 10% 85%, #fff4, transparent), radial-gradient(1px 1px at 55% 12%, #fff5, transparent);
-    background-size: 380px 380px;
   }
   main { padding: 16px; max-width: 520px; margin: 0 auto; }
   h1 { font-size: 24px; margin: 6px 0 14px; letter-spacing: .02em; font-weight: 800; }
-  h1.brand { font-size: 34px; letter-spacing: .06em; margin: 10px 0 16px; }
-  h1.brand span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  h2 { font-size: 13px; color: var(--sub); margin: 26px 0 10px; font-weight: 700; letter-spacing: .12em; }
+  h2 { font-size: 12px; color: var(--sub); margin: 26px 0 10px; font-weight: 700; letter-spacing: .14em; }
+  .tiny { font-size: 12px; }
   .sub { color: var(--sub); font-size: 14px; }
   .card {
-    background: linear-gradient(180deg, rgba(18, 32, 54, 0.85), var(--card)); border: 1px solid var(--line);
-    border-radius: var(--radius); padding: 16px; margin-bottom: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 16px; margin-bottom: 12px;
   }
 
   button {
@@ -63,9 +58,10 @@
     cursor: pointer; transition: transform .12s, background .2s, box-shadow .2s;
   }
   button:active { transform: scale(.97); opacity: .85; }
-  .primary { background: var(--grad); color: var(--ink); font-weight: 800; border-color: transparent; box-shadow: 0 8px 24px rgba(94, 234, 212, 0.25); }
+  .primary { background: var(--accent); color: var(--ink); font-weight: 800; border-color: transparent; }
+  .ghost { background: transparent; border: 1px dashed var(--line-strong); color: var(--sub); }
   button:disabled { opacity: .3; }
-  .danger { background: transparent; color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.5); }
+  .danger { background: transparent; color: var(--danger); border: 1px solid rgba(255, 90, 78, 0.5); }
   .block { display: block; width: 100%; }
   .big { min-height: 64px; font-size: 19px; }
   .row { display: flex; gap: 8px; }
@@ -73,21 +69,66 @@
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
   /* ホーム */
-  .next-btn { text-align: left; padding: 16px 18px; min-height: 96px; border-radius: 20px; box-shadow: 0 12px 34px rgba(56, 189, 248, 0.3); }
-  .next-btn .label { font-size: 13px; opacity: .8; }
-  .next-btn .title { font-size: 24px; font-weight: 900; letter-spacing: .02em; }
-  .next-btn .items { font-size: 13px; opacity: .85; margin-top: 2px; }
-  .week-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; margin-bottom: 10px; }
-  .week-head b { font-size: 26px; }
-  .week-head b.goal { color: var(--ok); }
+  .top { display: flex; justify-content: space-between; align-items: baseline; margin: 6px 2px 14px; }
+  .logo { font-family: var(--num); font-size: 30px; font-weight: 700; letter-spacing: .08em; font-style: italic; }
+  .logo span { color: var(--accent); }
+  .top-date { color: var(--sub); font-size: 14px; }
+  .hero {
+    position: relative; overflow: hidden; border-radius: 22px; padding: 18px 18px 16px; margin-bottom: 12px;
+    background: var(--card); border: 1px solid var(--line);
+  }
+  /* 背景にバーベルのローレット（滑り止め）風の細かい斜線 */
+  .hero::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background: repeating-linear-gradient(45deg, rgba(255,255,255,.035) 0 2px, transparent 2px 7px), repeating-linear-gradient(-45deg, rgba(255,255,255,.035) 0 2px, transparent 2px 7px);
+    -webkit-mask-image: linear-gradient(120deg, transparent 35%, #000 100%); mask-image: linear-gradient(120deg, transparent 35%, #000 100%);
+  }
+  .hero > * { position: relative; }
+  .hero-label { font-family: var(--num); font-size: 13px; letter-spacing: .2em; color: var(--accent); }
+  .hero-title { font-size: 30px; font-weight: 900; margin: 2px 0 8px; letter-spacing: .01em; }
+  .hero-items { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .hero-items span { font-size: 12px; color: var(--sub); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 9px; }
+  .go { min-height: 64px; font-family: var(--num); font-size: 24px; letter-spacing: .12em; border-radius: 16px; }
+  .others { margin-top: 10px; }
+  .others summary { list-style: none; color: var(--sub); font-size: 14px; padding: 10px 2px; cursor: pointer; }
+  .others summary::-webkit-details-marker { display: none; }
+  .others summary::after { content: ' ▾'; }
+  .others[open] summary::after { content: ' ▴'; }
+  .others .grid { margin-bottom: 6px; }
+  .week { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; }
+  .week-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .week-head b { font-family: var(--num); font-size: 30px; line-height: 1; }
+  .week-head b small { font-size: 16px; color: var(--sub); }
+  .week-head b.goal { color: var(--accent); }
+  .week-head .tiny { margin-left: auto; }
   .days { display: flex; justify-content: space-between; }
-  .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; color: var(--sub); }
-  .dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line-strong); }
-  .dot.on { background: var(--grad); border-color: transparent; box-shadow: 0 0 12px rgba(94, 234, 212, 0.5); }
+  .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--sub); }
+  .dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--card2); }
+  .dot.on { background: var(--accent); border-color: var(--accent); }
   .dot.today { border-color: var(--text); }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .tile, .lifts {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; width: 100%;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; min-height: 104px; font-weight: 400;
+  }
+  .t-label { font-size: 12px; color: var(--sub); letter-spacing: .04em; }
+  .t-label i { font-style: normal; opacity: .7; margin-left: 4px; }
+  .t-val { font-family: var(--num); font-size: 34px; font-weight: 700; line-height: 1.05; margin-top: 4px; }
+  .t-val small { font-size: 15px; color: var(--sub); margin-left: 2px; }
+  .t-sub { font-size: 12px; color: var(--sub); margin-top: auto; }
+  .t-sub.ok, .l-ch.ok { color: var(--ok); } .t-sub.ng, .l-ch.ng { color: var(--hot); } .t-sub.due { color: var(--accent); }
+  .t-bar { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--card2); margin-top: auto; overflow: hidden; }
+  .t-bar i { display: block; height: 100%; background: var(--accent); }
+  .lifts { min-height: 0; margin-bottom: 12px; }
+  .lift-row { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; margin-top: 6px; }
+  .lift { display: flex; flex-direction: column; align-items: flex-start; }
+  .l-name { font-family: var(--num); font-size: 12px; letter-spacing: .08em; color: var(--sub); }
+  .l-val { font-family: var(--num); font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .l-ch { font-size: 12px; color: var(--sub); }
+  .warn.block { text-align: left; border: none; min-height: 44px; }
   .stepper .field {
     width: 100%; min-height: 52px; font: inherit; font-size: 18px; font-weight: 400; text-align: left; color: var(--text);
-    background: rgba(0, 8, 20, 0.5); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px;
+    background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px;
   }
   .stepper .field.big-num { font-size: 28px; font-weight: 800; text-align: center; }
   .bw-row { display: flex; gap: 16px; }
@@ -98,7 +139,7 @@
   .vol-row { display: grid; grid-template-columns: 4.5em 1fr 5.5em; gap: 8px; align-items: center; padding: 3px 0; font-size: 14px; }
   .vol-bar { height: 10px; background: var(--card2); border-radius: 5px; overflow: hidden; }
   .vol-bar > div { height: 100%; background: var(--sub); border-radius: 5px; }
-  .vol-bar > div.full { background: linear-gradient(90deg, #34d399, #5eead4); }
+  .vol-bar > div.full { background: var(--accent); }
   .vol-bar.ref { position: relative; overflow: visible; }
   .vol-bar.ref i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .7; }
   .mx { padding: 8px 6px; }
@@ -166,12 +207,12 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .chip { min-height: 56px; padding: 0 12px; font-size: 15px; background: var(--card2); }
   .chip b { color: var(--accent); margin-right: 4px; }
-  .chip.primary { background: var(--grad); color: var(--ink); font-weight: 800; border-color: transparent; }
+  .chip.primary { background: var(--accent); color: var(--ink); font-weight: 800; border-color: transparent; }
   .chip.warm { color: var(--sub); border: 1px dashed var(--sub); background: transparent; }
   .chip.warm b { color: var(--sub); }
   .warm-btn { margin-top: 8px; }
   .plates { font-size: 14px; margin-top: 6px; } .plates .down { color: #ffb4b4; } .plates .sub { font-size: 13px; }
-  .pain-btn { display: block; width: 100%; margin: 8px 0; font-size: 14px; color: var(--sub); }
+  .pain-btn { color: var(--sub); }
   .pain-btn.on { background: #3a2020; color: #ffc4c4; font-weight: 700; }
   .progress.pain { background: #3a2020; color: #ffc4c4; }
   .prev-note { background: var(--card2); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px; white-space: pre-wrap; }
@@ -182,11 +223,11 @@
     position: fixed; left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 5;
     max-width: 496px; margin: 0 auto;
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    background: rgba(30, 24, 8, 0.82); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 18px; padding: 6px 6px 6px 16px;
+    background: rgba(20, 20, 22, 0.94); color: var(--text); border: 1px solid var(--accent); border-radius: 18px; padding: 6px 6px 6px 16px;
     font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 10px 30px rgba(0,0,0,.5);
     -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   }
-  .rest .chip { background: rgba(251, 191, 36, 0.18); border-color: rgba(251, 191, 36, 0.4); color: #fff; }
+  .rest .chip { background: var(--card2); border-color: var(--line-strong); color: var(--text); }
   .rest-space { height: 76px; }
   .sync-status { font-size: 14px; margin-bottom: 10px; color: var(--ok); }
   .sync-status.ng { color: #ffb4b4; }
@@ -199,23 +240,45 @@
   .progress.hold { background: #2e2a16; color: #e6d48a; }
   /* 余力（RIR）の質問：未回答のときは枠で目立たせ、入力欄より上に出す */
   .rir-ask { border-radius: 12px; padding: 10px; margin-bottom: 12px; background: var(--card2); }
-  .rir-ask.need { outline: 2px solid var(--accent); box-shadow: 0 0 24px rgba(94, 234, 212, 0.2); }
-  .rir-ask .q { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+  .rir-ask.need { outline: 2px solid var(--accent); }
+  .rir-ask .q { font-size: 17px; font-weight: 800; margin-bottom: 8px; }
+  .rir-ask .q .sub { font-size: 12px; font-weight: 400; margin-left: 8px; }
   .rir-ask .row button { min-height: 56px; }
-  .rir-badge { color: var(--accent); font-weight: 700; margin-left: 6px; }
+  .rir-badge { color: var(--accent); font-weight: 700; margin-right: 8px; font-size: 13px; }
+  /* 記録画面 */
+  .s-title { margin: 0; font-size: 26px; font-weight: 900; }
+  .pips { display: inline-flex; gap: 5px; vertical-align: middle; }
+  .pips i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line-strong); }
+  .pips i.on { background: var(--accent); border-color: var(--accent); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 0 14px 12px; font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .ex.open .meta { padding-top: 10px; }
+  .meta .tgt { color: var(--text); background: var(--card2); border-radius: 999px; padding: 3px 10px; font-weight: 600; }
+  .lbl { font-family: var(--num); font-size: 12px; letter-spacing: .1em; color: var(--sub); align-self: center; margin-right: 2px; }
+  .log-btn { font-family: var(--num); font-size: 24px; letter-spacing: .08em; }
+  .log-btn span { font-family: system-ui, sans-serif; font-size: 15px; letter-spacing: 0; margin-left: 6px; }
+  .tools { display: flex; gap: 8px; margin: 10px 0; }
+  .tools .chip { flex: 1; text-align: center; justify-content: center; }
+  .text-btn { display: block; width: 100%; background: none; border: none; color: var(--sub); font-size: 14px; min-height: 48px; margin-top: 4px; }
+  .plates { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+  .bar-end { width: 18px; height: 8px; background: #9a9a95; border-radius: 2px; margin-right: 2px; }
+  .plate { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 36px; padding: 0 4px; border-radius: 4px; font-family: var(--num); font-size: 12px; font-weight: 700; color: #fff; background: #555; }
+  .plate.p25 { background: #d92b2b; height: 44px; } .plate.p20 { background: #2457d6; height: 44px; } .plate.p15 { background: #e8c21c; color: #111; height: 40px; }
+  .plate.p10 { background: #2f9e44; height: 34px; } .plate.p5 { background: #eee; color: #111; height: 28px; } .plate.p2_5 { background: #222; border: 1px solid #555; height: 24px; }
+  .plate.p2, .plate.p1_25, .plate.p1, .plate.p0_5 { background: #8a8a8a; height: 20px; min-width: 18px; font-size: 10px; }
+  .plates .sub { margin-left: 6px; font-size: 12px; } .plates .down { font-size: 12px; margin-left: 6px; }
   .progress .chip { flex: none; background: var(--ok); color: #032b1c; font-weight: 800; border-color: transparent; }
   .stepper { margin-bottom: 10px; }
-  .stepper label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 4px; }
+  .stepper label { display: block; font-family: var(--num); font-size: 12px; letter-spacing: .12em; color: var(--sub); margin-bottom: 4px; }
   .stepper .ctrl { display: flex; gap: 8px; }
   /* 連打するボタンは約10mm（60pt）。片手の親指で続けて押すときの目安 9.6mm 以上（Parhi et al. 2006） */
   .stepper .ctrl button { width: 72px; min-height: 60px; flex: none; font-size: 18px; font-weight: 700; }
   .stepper input {
-    flex: 1; min-width: 0; min-height: 60px; text-align: center; font-size: 28px; font-weight: 800;
-    background: rgba(0, 8, 20, 0.5); color: var(--text); border: 1px solid var(--line); border-radius: 14px; font-variant-numeric: tabular-nums;
+    flex: 1; min-width: 0; min-height: 60px; text-align: center; font-size: 34px; font-weight: 700; font-family: var(--num);
+    background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 14px; font-variant-numeric: tabular-nums;
   }
   select, textarea {
     width: 100%; font: inherit; font-size: 16px; color: var(--text);
-    background: rgba(0, 8, 20, 0.5); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+    background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
   }
   select { min-height: 52px; }
   textarea { min-height: 64px; resize: vertical; margin-top: 10px; }
@@ -225,7 +288,7 @@
   .list-item .t { font-weight: 700; }
   .detail-ex { margin-bottom: 10px; } .detail-ex .down { color: #ffb4b4; }
   .edit-set { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-  .edit-set .field { width: 4.6em; min-height: 52px; text-align: center; font: inherit; font-size: 18px; color: var(--text); background: rgba(0, 8, 20, 0.5); border: 1px solid var(--line); border-radius: 12px; }
+  .edit-set .field { width: 4.6em; min-height: 52px; text-align: center; font: inherit; font-size: 18px; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 12px; }
   .edit-set .danger { margin-left: auto; min-height: 52px; padding: 0 12px; }
   .detail-ex .n { font-weight: 700; }
   .note { color: var(--sub); font-size: 14px; white-space: pre-wrap; margin-top: 4px; }
@@ -233,16 +296,16 @@
   /* 下部タブ */
   nav {
     position: fixed; left: 0; right: 0; bottom: 0;
-    display: flex; background: rgba(5, 11, 22, 0.82); border-top: 1px solid var(--line);
+    display: flex; background: rgba(11, 11, 12, 0.92); border-top: 1px solid var(--line);
     -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
     padding-bottom: env(safe-area-inset-bottom);
   }
   nav button { flex: 1; background: transparent; border: none; border-radius: 0; min-height: 60px; color: var(--sub); font-size: 15px; }
-  nav button.active { color: var(--accent); font-weight: 800; text-shadow: 0 0 12px rgba(94, 234, 212, 0.5); }
+  nav button.active { color: var(--accent); font-weight: 800; }
 
   #toast {
     position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 6;
-    transform: translateX(-50%); background: rgba(18, 32, 54, 0.92); border: 1px solid var(--line-strong); padding: 10px 18px;
+    transform: translateX(-50%); background: rgba(33, 33, 37, 0.96); border: 1px solid var(--line-strong); padding: 10px 18px;
     -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 10px 30px rgba(0,0,0,.45);
     border-radius: 999px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none;
   }
@@ -545,19 +608,20 @@ function platesFor(total) {
   let v = n; while (v > 0 && !best[v]) v--; // ぴったり作れないときは、作れるいちばん近い重さ（軽い側）
   const list = best[v].sort((a, b) => b - a).map(p => fmtW(p / U));
   const short = (n - v) / U;
-  return { text: `片側 ${list.join(' + ') || 'なし'}`, short };
+  return { text: `片側 ${list.join(' + ') || 'なし'}`, short, list };
 }
 
 function platesHtml(e) {
   if (!BARBELL.has(e.exerciseId)) return '';
   const pl = platesFor(num(e.input.w));
-  return `${esc(pl.text)}${pl.short ? `<span class="down">（片側あと${fmtW(pl.short)}kg分のプレートがありません）</span>` : ''}<span class="sub">　バー${fmtW(data.settings.barW)}kg</span>`;
+  if (!pl.list) return `<span class="sub">${esc(pl.text)}</span>`;
+  // 片側のプレートを試合用の色で並べる（バーの端から見た順）
+  return `<span class="bar-end"></span>${pl.list.map(x => `<span class="plate p${String(x).replace('.', '_')}">${x}</span>`).join('')}<span class="sub">片側</span>${pl.short ? `<span class="down">あと${fmtW(pl.short)}kg分のプレートなし</span>` : ''}`;
 }
 function warmPlanHtml(i, e) {
   const plan = warmupPlan(e.exerciseId, num(e.input.w)).filter((_, k) => k >= (e.warmups?.length || 0));
   if (!plan.length) return '';
-  return `<span>ウォームアップ目安（本番 ${fmtW(num(e.input.w))}kg から計算）</span>
-    <div class="chips">${plan.map(x => `<button class="chip" data-action="addWarmPreset" data-i="${i}" data-w="${x.w}" data-r="${x.r}">${fmtW(x.w)}×${x.r} を記録</button>`).join('')}</div>`;
+  return `<div class="chips"><span class="lbl">W-UP</span>${plan.map(x => `<button class="chip" data-action="addWarmPreset" data-i="${i}" data-w="${x.w}" data-r="${x.r}">${fmtW(x.w)}×${x.r}</button>`).join('')}</div>`;
 }
 
 function firstHeavyIndex(t) { return t.items.findIndex(isHeavy); }
@@ -645,6 +709,9 @@ function targetText(item) {
   // 重い種目は余力2〜3回（疲労とケガを抑える）。補助種目は余力1〜2回（最後のセットは0〜1回でも可）：Refalo 2023 / Robinson 2024
   return `${item.sets}×${item.repMin}–${item.repMax}回${isHeavy(item) ? '（余力2〜3回）' : '（余力1〜2回）'}`;
 }
+
+// 記録画面用の短い目標表示：3×4–6 · 余力2–3
+function shortTarget(item) { return `${item.sets}×${item.repMin}–${item.repMax} · 余力${isHeavy(item) ? '2–3' : '1–2'}`; }
 
 function daysSince(isoDateTime) {
   if (!isoDateTime) return null;
@@ -893,7 +960,7 @@ function renderMuscles() {
     const open = ui.muscleOpen === m;
     html += `<button class="mx-row" style="${cols}" data-action="toggleMuscle" data-m="${m}">
       <span class="mx-name">${open ? '▾' : '▸'} ${m}</span>
-      ${cells[m].map(v => `<span class="mx-cell" style="background:rgba(94,234,212,${v ? (0.12 + 0.6 * v / maxCell).toFixed(2) : 0})">${f(v)}</span>`).join('')}
+      ${cells[m].map(v => `<span class="mx-cell" style="background:rgba(200,255,46,${v ? (0.12 + 0.6 * v / maxCell).toFixed(2) : 0})">${f(v)}</span>`).join('')}
       <span class="mx-total ${totals[m] >= VOLUME_REF ? 'ok' : ''}">${f(totals[m]) || '0'}</span></button>`;
     if (open) html += `<div class="mx-detail">${by[m].length ? by[m].map(x =>
       `<div>${esc(x.day)}　${esc(x.name)}　${x.sets}セット${x.k < 1 ? `<span class="sub">（補助 ×${x.k} = ${f(x.sets * x.k)}）</span>` : ''}</div>`).join('') : '<div class="sub">この部位を使う種目がありません</div>'}</div>`;
@@ -1271,55 +1338,109 @@ function renderSyncCard() {
     </div>`;
 }
 
+/* ホーム（2026-12 デザイン改訂）
+   - 一番上に「次のメニュー」と開始ボタン（いちばん使う操作を最初に・親指で押せる大きさ）
+   - 数字を大きく、説明文は詳しい画面へ回す（ホームは一目で状態がわかることを優先） */
 function renderHome() {
-  let html = `<h1 class="brand">Lift<span>Log</span></h1>`;
+  const t0 = today();
+  let html = `<header class="top"><div class="logo">LIFT<span>LOG</span></div><div class="top-date">${fmtDate(t0)}</div></header>`;
+  html += renderHero();
   html += renderWeek();
-  html += renderPlanSummary();
-  html += renderBodySummary();
-  html += renderStrengthSummary();
-  html += renderVolumeSummary();
+  html += `<div class="tiles">${renderBodyTile()}${renderWaistTile()}${renderPlanTile()}${renderSetsTile()}</div>`;
+  html += renderLiftsStrip();
 
   const days = daysSince(data.lastExportAt);
-  if (data.sessions.length >= 3 && (days === null || days >= 7)) {
-    html += `<div class="warn">しばらくバックアップしていません。設定からエクスポートしてください。</div>`;
+  if (data.sessions.length >= 3 && (days === null || days >= 7) && !syncTarget().token) {
+    html += `<button class="warn block" data-action="nav" data-to="settings">バックアップ未保存 ›</button>`;
   }
+  const last = sortedSessions()[0];
+  if (last && last.date === today() && !data.draft) {
+    html += `<button class="block ghost" data-action="reopenSession" data-id="${last.id}">＋ 今日の記録に追加（${esc(findTemplate(last.templateId).name)}）</button>`;
+  }
+  return html;
+}
 
+function renderHero() {
   if (data.draft) {
     const t = findTemplate(data.draft.templateId);
     const n = data.draft.entries.reduce((a, e) => a + e.sets.length, 0);
-    html += `
-      <button class="primary block next-btn" data-action="resume">
-        <div class="label">入力途中（${fmtDate(data.draft.date)}・${n}セット）</div>
-        <div class="title">${esc(t.name)} を再開</div>
-      </button>`;
-  } else {
-    const t = findTemplate(nextTemplateId());
-    html += `
-      <button class="primary block next-btn" data-action="start" data-id="${t.id}">
-        <div class="label">次のメニュー</div>
-        <div class="title">${esc(t.name)}</div>
-        <div class="items">${t.items.map(it => esc(findExercise(it.exerciseId).name)).join(' / ')}</div>
-      </button>`;
+    return `<section class="hero">
+      <div class="hero-label">IN PROGRESS · ${n} SETS</div>
+      <div class="hero-title">${esc(t.name)}</div>
+      <button class="primary block go" data-action="resume">再開 ▶</button></section>`;
   }
+  const t = findTemplate(nextTemplateId());
+  const others = mainTemplates().filter(x => x.id !== t.id).concat(minTemplates());
+  return `<section class="hero">
+    <div class="hero-label">NEXT</div>
+    <div class="hero-title">${esc(t.name)}</div>
+    <div class="hero-items">${t.items.map(it => `<span>${esc(findExercise(it.exerciseId).name)}</span>`).join('')}</div>
+    <button class="primary block go" data-action="start" data-id="${t.id}">START ▶</button>
+    <details class="others"><summary>ほかのメニュー</summary>
+      <div class="grid">${others.map(x => `<button data-action="start" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+      <div class="sub tiny">最低ライン（X・Y）は順番を進めません</div>
+    </details></section>`;
+}
 
-  html += `<h2>ほかのDayで始める</h2><div class="grid">`;
-  for (const t of mainTemplates()) {
-    html += `<button data-action="start" data-id="${t.id}">${esc(t.name)}</button>`;
-  }
-  html += `</div>`;
+function fmtSigned(v, digits = 1, unit = '') { return `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(digits)}${unit}`; }
 
-  html += `<h2>忙しい週（最低ライン）</h2><div class="sub" style="margin:-4px 0 8px">やっても4日の順番は進みません</div><div class="grid">`;
-  for (const t of minTemplates()) {
-    html += `<button data-action="start" data-id="${t.id}">${esc(t.name)}</button>`;
-  }
-  html += `</div>`;
+function renderBodyTile() {
+  const cur = weekWeightAvg(0), prev = weekWeightAvg(1);
+  const v = cur.avg ?? prev.avg;
+  const d = cur.avg !== null && prev.avg !== null ? (cur.avg - prev.avg) / prev.avg * 100 : null;
+  return `<button class="tile" data-action="nav" data-to="body">
+    <span class="t-label">体重 <i>週平均</i></span>
+    <span class="t-val">${v === null ? '—' : v.toFixed(1)}<small>kg</small></span>
+    ${data.body.some(b => b.date === today() && b.weight) ? `<span class="t-sub ${d === null ? '' : d <= 0 ? 'ok' : 'ng'}">${d === null ? '' : fmtSigned(d, 1, '%') + ' 先週比'}</span>` : '<span class="t-sub due">今日の体重 ＋</span>'}</button>`;
+}
 
-  const last = sortedSessions()[0];
-  if (last) {
-    html += `<h2>前回</h2><div class="card">${fmtDate(last.date)}　${esc(findTemplate(last.templateId).name)}
-      ${last.date === today() && !data.draft ? `<button class="block" style="margin-top:10px" data-action="reopenSession" data-id="${last.id}">今日の記録に追加する</button>` : ''}</div>`;
-  }
-  return html;
+function renderWaistTile() {
+  const ws = waistRecords();
+  const last = ws[0];
+  const base = last && ws.find(b => daysBetween(b.date, last.date) >= 28);
+  const d = base ? last.waist - base.waist : null;
+  const stale = last && daysBetween(last.date, today()) >= 7;
+  return `<button class="tile" data-action="nav" data-to="body">
+    <span class="t-label">ウエスト</span>
+    <span class="t-val">${last ? fmtW(last.waist) : '—'}<small>cm</small></span>
+    <span class="t-sub ${stale || !last ? 'due' : d === null ? '' : d <= 0 ? 'ok' : 'ng'}">${!last || stale ? '今週測る' : d === null ? fmtDate(last.date) : fmtSigned(d, 1, 'cm') + ' 4週'}</span></button>`;
+}
+
+function renderPlanTile() {
+  const t = today();
+  const wk = planWeeks().find(x => x.mon === mondayOf(t));
+  const pc = paceStatus();
+  const label = { good: '順調', slow: '減り遅め', fast: '減りすぎ', '': '様子見' };
+  const left = Math.max(0, daysBetween(t, PLAN.goal));
+  return `<button class="tile" data-action="nav" data-to="plan">
+    <span class="t-label">目標 <i>あと${left}日</i></span>
+    <span class="t-val">${wk ? wk.target.toFixed(1) : '—'}<small>kg</small></span>
+    <span class="t-sub ${pc.judge ? (pc.judge.cls === 'good' ? 'ok' : pc.judge.cls ? 'ng' : '') : ''}">${pc.judge ? label[pc.judge.cls] : '今週の目標'}</span></button>`;
+}
+
+function renderSetsTile() {
+  const done = weeklySets(0), plan = plannedWeeklySets();
+  const sum = o => MUSCLES.reduce((a, m) => a + o[m], 0);
+  const d = sum(done), p = sum(plan);
+  const pct = p ? Math.min(1, d / p) : 0;
+  const f = v => Number.isInteger(v) ? v : v.toFixed(1);
+  return `<button class="tile" data-action="nav" data-to="muscles">
+    <span class="t-label">今週のセット</span>
+    <span class="t-val">${f(d)}<small>/${f(p)}</small></span>
+    <span class="t-bar"><i style="width:${(pct * 100).toFixed(0)}%"></i></span></button>`;
+}
+
+function renderLiftsStrip() {
+  const short = { bench: 'BENCH', squat: 'SQUAT', ohp: 'OHP', deadlift: 'DEAD' };
+  const cells = e1rmExerciseIds().map(id => {
+    const series = e1rmSeries(id);
+    const last = series[series.length - 1];
+    const ch = e1rmChange(series);
+    return `<div class="lift"><span class="l-name">${short[id] || esc(findExercise(id).name)}</span>
+      <span class="l-val">${last ? Math.round(last.v) : '—'}</span>
+      <span class="l-ch ${ch === null ? '' : ch >= -3 ? 'ok' : 'ng'}">${ch === null ? '—' : fmtSigned(ch, 1, '%')}</span></div>`;
+  }).join('');
+  return `<button class="lifts" data-action="nav" data-to="strength"><span class="t-label">推定1RM <i>kg・4週比</i></span><div class="lift-row">${cells}</div></button>`;
 }
 
 // 今週の回数と、月〜日の丸（行った日は塗りつぶし）
@@ -1333,11 +1454,8 @@ function renderWeek() {
     const cls = (done.has(d) ? 'on' : '') + (d === t ? ' today' : '');
     return `<div class="day"><span class="dot ${cls}"></span>${'月火水木金土日'[i]}</div>`;
   }).join('');
-  return `<div class="card week">
-    <div class="week-head">
-      <span>今週 <b class="${count >= WEEKLY_GOAL ? 'goal' : ''}">${count}</b>/${WEEKLY_GOAL}回</span>
-      <span class="sub">先週 ${lastCount}回</span>
-    </div>
+  return `<div class="week">
+    <div class="week-head"><span class="t-label">今週</span><b class="${count >= WEEKLY_GOAL ? 'goal' : ''}">${count}<small>/${WEEKLY_GOAL}</small></b><span class="sub tiny">先週 ${lastCount}</span></div>
     <div class="days">${dots}</div>
   </div>`;
 }
@@ -1345,7 +1463,7 @@ function renderWeek() {
 function renderSession() {
   const d = data.draft;
   const t = findTemplate(d.templateId);
-  let html = `<h1>${esc(t.name)}</h1><div class="sub" style="margin:-8px 0 12px">${fmtDate(d.date)}</div>`;
+  let html = `<header class="top"><h1 class="s-title">${esc(t.name)}</h1><span class="top-date">${fmtDate(d.date)}</span></header>`;
   if (d.restEnd) {
     html += `<div class="rest">
       <span><span id="restText">${restLabel()}</span>${d.restFailed ? '<div class="rest-fail">通知の送信に失敗</div>' : ''}</span>
@@ -1359,17 +1477,18 @@ function renderSession() {
     const open = i === ui.openIndex;
     const done = target && e.sets.length >= target.sets;
     const prev = lastRecordOf(e.exerciseId, target);
-    const prevText = prev ? `前回 ${fmtDate(prev.date)}：${setsText(prev.sets)}${rirText(prev.rir)}` : '前回の記録なし';
-    const countText = target ? `${e.sets.length}/${target.sets}セット` : `${e.sets.length}セット`;
+    const prevText = prev ? `前回 ${prev.sets.map(x => `${fmtW(x.w)}×${x.r}`).join(' ')}` : '前回 —';
+    // セットの進み具合は点で見せる（●=済み ○=残り）
+    const nSets = Math.max(target ? target.sets : 0, e.sets.length);
+    const pips = Array.from({ length: nSets }, (_, k) => `<i class="${k < e.sets.length ? 'on' : ''}"></i>`).join('');
     const askRir = shouldAskRir(e, target);
     const needRir = askRir && e.rir == null;
 
     html += `<section class="card ex ${open ? 'open' : ''} ${done ? 'done' : ''}" id="ex-${i}">
       <button class="ex-head" data-action="openEx" data-i="${i}">
-        <span class="name">${esc(ex.name)}${e.swappedFrom ? `<span class="swapped">（${esc(findExercise(e.swappedFrom).name)}の代わり）</span>` : ''}</span><span class="count">${countText}${needRir ? '<span class="rir-badge">余力？</span>' : ''}</span>
+        <span class="name">${esc(ex.name)}${e.swappedFrom ? `<span class="swapped">（${esc(findExercise(e.swappedFrom).name)}の代わり）</span>` : ''}</span><span class="count">${needRir ? '<span class="rir-badge">余力？</span>' : ''}<span class="pips">${pips}</span></span>
       </button>
-      ${target ? `<div class="prev target">目標 ${esc(targetText(target))}</div>` : ''}
-      <div class="prev">${esc(prevText)}</div>`;
+      <div class="meta">${target ? `<span class="tgt">${esc(shortTarget(target))}</span>` : ''}<span>${esc(prevText)}</span></div>`;
 
     if (open && ui.swapIndex === i) {
       html += `<div class="ex-body">${renderSwapList(i, e)}</div></section>`;
@@ -1378,14 +1497,12 @@ function renderSession() {
     if (open) {
       html += `<div class="ex-body">`;
       const pn = painStreak(e.exerciseId, d.id);
-      if (pn >= 2) html += `<div class="progress pain"><span>⚠ ${pn}回続けて関節の痛みあり → 「今日だけ替える」で別の種目にする候補。痛みが続くなら医療機関へ</span></div>`;
-      else if (pn === 1) html += `<div class="progress hold"><span>前回、関節の痛みあり → 重さは前回以下で、フォームを確認。痛んだらその場でやめる</span></div>`;
+      if (pn >= 2) html += `<div class="progress pain"><span>⚠ 痛み${pn}回連続 → 替える候補。続くなら受診</span></div>`;
+      else if (pn === 1) html += `<div class="progress hold"><span>前回痛みあり → 前回以下の重さで</span></div>`;
       const memo = lastNoteOf(e.exerciseId, d.id);
-      if (memo) html += `<div class="prev-note">📝 前回のメモ（${fmtDate(memo.date)}）：${esc(memo.note)}</div>`;
-      // 今日だけ替える：1セット目を記録する前だけ
-      if (!e.sets.length) html += `<button class="chip swap-btn" data-action="swapOpen" data-i="${i}">今日だけ替える</button>`;
+      if (memo) html += `<div class="prev-note">📝 ${esc(memo.note)}</div>`;
       if (askRir) html += `<div class="rir-ask ${needRir ? 'need' : ''}">
-          <div class="q">最後のセット、あと何回できた？</div>
+          <div class="q">余力は？<span class="sub">最後のセット、あと何回</span></div>
           <div class="row">${[0, 1, 3].map(v => `<button class="${e.rir === v ? 'primary' : ''}" data-action="setRir" data-i="${i}" data-v="${v}">${RIR_LABELS[v]}</button>`).join('')}</div>
         </div>`;
       // 重量アップの合図（押したときだけ重量を変える）
@@ -1394,12 +1511,12 @@ function renderSession() {
         const nextW = round2(prevW + ex.step);
         if (num(e.input.w) < nextW) {
           html += `<div class="progress">
-            <span>前回 全セット${target.repMax}回達成 → <b>+${ex.step}kg</b> 候補</span>
-            <button class="chip primary" data-action="applyProgress" data-i="${i}" data-w="${nextW}">${fmtW(nextW)}kgにする</button>
+            <span>▲ <b>+${ex.step}kg</b></span>
+            <button class="chip primary" data-action="applyProgress" data-i="${i}" data-w="${nextW}">${fmtW(nextW)}kg</button>
           </div>`;
         }
       } else if (reachedTop(prev, target) && prev.rir === 0) {
-        html += `<div class="progress hold"><span>前回は上限に届いたが限界（余力0回）→ 同じ重量でもう一度</span></div>`;
+        html += `<div class="progress hold"><span>＝ 前回限界 → 同じ重量で</span></div>`;
       }
       // ウォームアップの目安（最初の重い種目・本番の1セット目を記録する前だけ）。押すとそのまま記録
       if (!e.sets.length && i === firstHeavyIndex(t)) html += `<div class="warm-plan" id="warm-${i}">${warmPlanHtml(i, e)}</div>`;
@@ -1411,31 +1528,33 @@ function renderSession() {
         html += `<button class="chip" data-action="delSet" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? ' 🏆' : ''}</button>`;
       });
       html += `</div>
-        <div class="stepper"><label>重量 (kg)</label><div class="ctrl">
+        <div class="stepper"><label>KG</label><div class="ctrl">
           <button data-action="step" data-i="${i}" data-f="w" data-d="-1">−${ex.step}</button>
           <input data-field="w" data-i="${i}" inputmode="decimal" value="${esc(e.input.w)}">
           <button data-action="step" data-i="${i}" data-f="w" data-d="1">+${ex.step}</button>
         </div>${BARBELL.has(e.exerciseId) ? `<div class="plates" id="plates-${i}">${platesHtml(e)}</div>` : ''}</div>
-        <div class="stepper"><label>回数</label><div class="ctrl">
+        <div class="stepper"><label>REPS</label><div class="ctrl">
           <button data-action="step" data-i="${i}" data-f="r" data-d="-1">−1</button>
           <input data-field="r" data-i="${i}" inputmode="numeric" value="${esc(e.input.r)}">
           <button data-action="step" data-i="${i}" data-f="r" data-d="1">+1</button>
         </div></div>
-        <button class="primary block big" data-action="addSet" data-i="${i}">${e.sets.length + 1}セット目を記録</button>
-        ${e.sets.length ? '' : `<button class="block warm-btn" data-action="addWarm" data-i="${i}">ウォームアップとして記録</button>`}
-        ${e.sets.length ? `<button class="chip pain-btn ${e.pain ? 'on' : ''}" data-action="togglePain" data-i="${i}">${e.pain ? '⚠ 関節の痛みあり（タップで取り消し）' : '関節が痛んだら押す'}</button>` : ''}
-        <textarea data-field="exNote" data-i="${i}" placeholder="種目メモ（フォーム、ベルト等）">${esc(e.note)}</textarea>
+        <button class="primary block big log-btn" data-action="addSet" data-i="${i}">SET ${e.sets.length + 1} <span>記録</span></button>
+        <div class="tools">
+          ${e.sets.length ? '' : `<button class="chip" data-action="addWarm" data-i="${i}">W として記録</button>
+          <button class="chip" data-action="swapOpen" data-i="${i}">種目を替える</button>`}
+          ${e.sets.length ? `<button class="chip pain-btn ${e.pain ? 'on' : ''}" data-action="togglePain" data-i="${i}">⚠ 痛み${e.pain ? 'あり' : ''}</button>` : ''}
+        </div>
+        <textarea data-field="exNote" data-i="${i}" placeholder="メモ">${esc(e.note)}</textarea>
       </div>`;
     }
     html += `</section>`;
   });
 
   html += `
-    <textarea data-field="sessionNote" placeholder="セッションのメモ（体調など）">${esc(d.note)}</textarea>
+    <textarea data-field="sessionNote" placeholder="今日のメモ（体調など）">${esc(d.note)}</textarea>
     <div style="height:12px"></div>
-    <button class="primary block big" data-action="finish">完了して保存</button>
-    <div style="height:8px"></div>
-    <button class="danger block" data-action="discard">${d.resumedFrom ? '追加をやめて元に戻す' : 'このセッションを破棄'}</button>
+    <button class="primary block big go" data-action="finish">FINISH ✓</button>
+    <button class="text-btn" data-action="discard">${d.resumedFrom ? '追加をやめて元に戻す' : '破棄'}</button>
     ${d.restEnd ? '<div class="rest-space"></div>' : ''}`;
   return html;
 }
