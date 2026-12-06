@@ -418,6 +418,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
+const APP_VERSION = '12/6c'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1791,7 +1792,7 @@ function renderBody() {
 function renderSettings() {
   const days = daysSince(data.lastExportAt);
   const lastText = days === null ? 'まだありません' : days === 0 ? '今日' : `${days}日前`;
-  return `<h1>設定</h1>
+  return `<header class="top"><h1 class="s-title">設定</h1><span class="top-date">版 ${APP_VERSION}</span></header>
     <h2>バックアップ</h2>
     <div class="card">
       <div class="sub" style="margin-bottom:10px">記録 ${data.sessions.length}件 ／ 最終バックアップ: ${lastText}</div>
