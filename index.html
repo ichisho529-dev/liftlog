@@ -471,7 +471,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/9c'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/9d'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -989,14 +989,37 @@ function muscleMatrix() {
   return { days, cells, by };
 }
 
+// 今週（月〜日）にやった部位別のセット数。記録中のセッションも含める（数え方は予定と同じ：主に鍛える部位1・補助0.5）
+function weeklyDone() {
+  const days = new Set(weekDates(0));
+  const total = Object.fromEntries(MUSCLES.map(m => [m, 0]));
+  const list = data.sessions.concat(data.draft ? [data.draft] : []);
+  for (const s of list) {
+    if (!days.has(s.date)) continue;
+    for (const e of s.entries) for (const [m, k] of Object.entries(musclesOf(e.exerciseId))) {
+      if (m in total) total[m] += k * e.sets.length;
+    }
+  }
+  return total;
+}
+
 function renderMuscles() {
   const { days, cells, by } = muscleMatrix();
   const f = v => v === 0 ? '' : Number.isInteger(v) ? String(v) : v.toFixed(1);
   const maxCell = Math.max(1, ...MUSCLES.flatMap(m => cells[m]));
   const totals = Object.fromEntries(MUSCLES.map(m => [m, cells[m].reduce((a, v) => a + v, 0)]));
   const cols = `grid-template-columns: 4.2em repeat(${days.length}, 1fr) 3.2em`;
-  let html = subHead('home', `部位別メニュー`) + `
-    <div class="lead">1周（週4回）のセット数 · 部位をタップで種目</div>
+  // ホームの「今週のセット」から来るので、まず今週の実績（予定に対してどこまで進んだか）を見せる
+  const done = weeklyDone();
+  let html = subHead('home', `部位別セット`) + `
+    <h2>今週の実績 <span class="sub tiny">予定に対して</span></h2>
+    <div class="card">${MUSCLES.map(m => {
+      const pct = totals[m] ? Math.min(done[m] / totals[m], 1) * 100 : 0;
+      return `<div class="vol-row"><span>${m}</span>
+        <div class="vol-bar"><div style="width:${pct.toFixed(0)}%" class="${totals[m] && done[m] >= totals[m] ? 'full' : ''}"></div></div>
+        <span class="vol-num">${f(done[m]) || '0'} / ${f(totals[m]) || '0'}</span></div>`;
+    }).join('')}</div>
+    <h2>予定 <span class="sub tiny">1周（週4回）· 部位をタップで種目</span></h2>
     <div class="card mx">
       <div class="mx-row mx-head" style="${cols}"><span></span>${days.map(t => `<span>${esc(t.name.split(' ')[0])}</span>`).join('')}<span>週</span></div>`;
   for (const m of MUSCLES) {
