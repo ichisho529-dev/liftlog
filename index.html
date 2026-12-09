@@ -277,6 +277,7 @@
   .plate.p10 { background: #2f9e44; height: 34px; } .plate.p5 { background: #eee; color: #111; height: 28px; } .plate.p2_5 { background: #222; border: 1px solid #555; height: 24px; }
   .plate.p2, .plate.p1_25, .plate.p1, .plate.p0_5 { background: #8a8a8a; height: 20px; min-width: 18px; font-size: 10px; }
   .plates .sub { margin-left: 6px; font-size: 12px; } .plates .down { font-size: 12px; margin-left: 6px; }
+  .progress .chip:not(.primary) { background: transparent; color: inherit; border: 1px solid currentColor; font-weight: 700; }
   .progress .chip { flex: none; background: var(--ok); color: #032b1c; font-weight: 800; border-color: transparent; }
   .stepper { margin-bottom: 10px; }
   .stepper label { display: block; font-family: var(--num); font-size: 12px; letter-spacing: .12em; color: var(--sub); margin-bottom: 4px; }
@@ -466,7 +467,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/9a'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/9b'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -740,11 +741,24 @@ setInterval(() => {
 function reachedTop(prev, item) {
   return !!prev && !!item && prev.sets.length >= item.sets && prev.sets.every(s => s.r >= item.repMax);
 }
-// ただし最後のセットが「あと0回（限界）」だったら、同じ重量でもう一度（減量中の上げすぎ防止）
+// ただし重い種目（8回以下）で最後のセットが「あと0回（限界）」だったら、同じ重量でもう一度（減量中の上げすぎ・ケガ防止）
+// 軽い補助種目は限界まで行っても上げる（余力0〜1回でも可の種目なので：Refalo 2023 / Robinson 2024）
 function canProgress(prev, item) {
   return reachedTop(prev, item)
-    && prev.rir !== 0
+    && (prev.rir !== 0 || !isHeavy(item))
     && prev.sets.every(s => s.rpe == null || s.rpe <= 8); // 旧方式のRPE記録にも対応
+}
+
+// 記録を始めるときの入力欄の初期値。
+// 重量アップの条件を満たしていれば、自動で +1段階の重さ × 回数の下限にする（autoUp に前回の値を控えて「戻す」に使う）。
+// そうでなければ前回の1セット目。前回が無ければメニューの startW × 回数の下限。
+function startInput(exerciseId, item) {
+  const prev = lastRecordOf(exerciseId, item);
+  const first = prev ? prev.sets[0] : null;
+  const base = { w: first ? first.w : (item?.startW ?? 0), r: first ? first.r : (item?.repMin ?? 8) };
+  if (!canProgress(prev, item)) return { input: base };
+  const step = findExercise(exerciseId).step;
+  return { input: { w: round2(first.w + step), r: item.repMin }, autoUp: base };
 }
 
 // 決めたセット数を終えた種目だけ「あと何回できた？」を聞く（途中でやめた種目は重量アップの判定に使わないので聞かない）
@@ -1671,13 +1685,18 @@ function renderSession() {
       if (canProgress(prev, target)) {
         const prevW = prev.sets[0].w;
         const nextW = round2(prevW + ex.step);
-        if (num(e.input.w) < nextW) {
+        if (e.autoUp && !e.sets.length && num(e.input.w) === nextW) {
+          html += `<div class="progress">
+            <span>▲ 自動で <b>+${ex.step}kg</b></span>
+            <button class="chip" data-action="revertProgress" data-i="${i}">${fmtW(e.autoUp.w)}kgに戻す</button>
+          </div>`;
+        } else if (num(e.input.w) < nextW) {
           html += `<div class="progress">
             <span>▲ <b>+${ex.step}kg</b></span>
             <button class="chip primary" data-action="applyProgress" data-i="${i}" data-w="${nextW}">${fmtW(nextW)}kg</button>
           </div>`;
         }
-      } else if (reachedTop(prev, target) && prev.rir === 0) {
+      } else if (reachedTop(prev, target) && prev.rir === 0 && isHeavy(target)) {
         html += `<div class="progress hold"><span>＝ 前回限界 → 同じ重量で</span></div>`;
       }
       // ウォームアップの目安（最初の重い種目・本番の1セット目を記録する前だけ）。押すとそのまま記録
@@ -1998,13 +2017,7 @@ const actions = {
     data.draft = {
       id: newId(), date: today(), templateId: t.id, note: '',
       entries: t.items.map(it => {
-        const prev = lastRecordOf(it.exerciseId, it);
-        const first = prev ? prev.sets[0] : null;
-        return {
-          exerciseId: it.exerciseId, note: '', sets: [], rir: null,
-          // 入力欄の初期値：前回の1セット目。無ければメニューの startW（未設定なら0）× 目標回数の下限
-          input: { w: first ? first.w : (it.startW ?? 0), r: first ? first.r : it.repMin },
-        };
+        return { exerciseId: it.exerciseId, note: '', sets: [], rir: null, ...startInput(it.exerciseId, it) };
       }),
     };
     save();
@@ -2026,14 +2039,13 @@ const actions = {
     };
     const toDraft = (e, it) => {
       const lastSet = e?.sets[e.sets.length - 1];
-      const prev = lastSet ? null : lastRecordOf(it.exerciseId, it);
-      const ref = lastSet || prev?.sets[0];
+      const fresh = lastSet ? null : startInput(e?.exerciseId ?? it.exerciseId, it);
       return {
         exerciseId: e?.exerciseId ?? it.exerciseId, note: e?.note ?? '', sets: clone(e?.sets ?? []), rir: e?.rir ?? null,
         ...(e?.warmups?.length ? { warmups: clone(e.warmups) } : {}),
         ...(e?.pain ? { pain: true } : {}),
         ...(e?.swappedFrom ? { swappedFrom: e.swappedFrom } : {}),
-        input: { w: ref ? ref.w : (it?.startW ?? 0), r: ref ? ref.r : (it?.repMin ?? 8) },
+        ...(lastSet ? { input: { w: lastSet.w, r: lastSet.r } } : fresh),
       };
     };
     const entries = t.items.map(it => toDraft(take(it), it));
@@ -2061,8 +2073,9 @@ const actions = {
     delete e.warmups; // 別の種目のウォームアップなので外す
     // 入力欄の初期値：替えた種目の前回の1セット目（無ければ0kg）× 目標回数の下限
     const item = findTemplate(data.draft.templateId).items[i];
-    const prev = lastRecordOf(ds.id, item);
-    e.input = { w: prev ? prev.sets[0].w : 0, r: prev ? prev.sets[0].r : item.repMin };
+    const fresh = startInput(ds.id, item ? { ...item, startW: 0 } : null);
+    e.input = fresh.input;
+    if (fresh.autoUp) e.autoUp = fresh.autoUp; else delete e.autoUp;
     ui.swapIndex = null;
     save(); render();
     toast(e.swappedFrom ? `今日は ${findExercise(ds.id).name} に替えました` : '元の種目に戻しました');
@@ -2090,6 +2103,15 @@ const actions = {
     const item = findTemplate(data.draft.templateId).items[ds.i];
     e.input.w = Number(ds.w);
     if (item) e.input.r = item.repMin;
+    save(); render();
+  },
+
+  // 自動で上げた重さを前回の値に戻す（体調が悪い日など）
+  revertProgress(ds) {
+    const e = data.draft.entries[ds.i];
+    if (!e.autoUp) return;
+    e.input = { ...e.autoUp };
+    delete e.autoUp;
     save(); render();
   },
 
