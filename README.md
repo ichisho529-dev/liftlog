@@ -27,6 +27,7 @@ node .claude/skills/liftlog/scripts/sync-test.js index.html
 node .claude/skills/liftlog/scripts/logic-test.js index.html
 node .claude/skills/liftlog/scripts/smoke.js index.html 1500
 node .claude/skills/liftlog/scripts/perf.js index.html
+node .claude/skills/liftlog/scripts/a11y.js index.html
 ```
 
 Playwright と Chromium が必要。

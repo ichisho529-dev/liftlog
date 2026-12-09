@@ -70,6 +70,7 @@ LiftLog は外部ライブラリなしの `index.html` 1 ファイルで動く�
    node .claude/skills/liftlog/scripts/smoke.js index.html 1500  # 無作為タップ。NO ERRORS であること
    node .claude/skills/liftlog/scripts/logic-test.js index.html  # 重量アップ・停滞・推定1RMの判定。ALL PASSED であること
    node .claude/skills/liftlog/scripts/perf.js index.html        # 2 年分のデータで各画面の描画時間（大きな変更のときだけ。16ms 未満が目安）
+   node .claude/skills/liftlog/scripts/a11y.js index.html        # 全画面で 44pt 未満のボタン・読み上げ名の無い欄を探す。OK であること
    ```
    画面を変えたら、iPhone 14 の大きさでスクリーンショットを撮って自分で見る（`deviceScaleFactor: 1`）。
 3. **commit して push する**（ユーザーは main への push を許可済み）。
