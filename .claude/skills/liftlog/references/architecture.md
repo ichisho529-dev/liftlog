@@ -28,7 +28,7 @@ data = {
 }
 ```
 
-`exercises` と `templates` は起動時に `applyMenu` が組み立て直すので保存されない。`customTemplates` を空配列にすると、メニューが 0 件になって画面が壊れる。初期メニューに戻すときは `null` にする。
+`exercises` と `templates` は起動時に `applyMenu` が組み立て直すので保存されない。`customTemplates` が空・壊れている（kind:'main' が無い）ときは `applyMenu` が `null` に戻して初期メニューを使う。初期メニューに戻すときは `null` にする。
 
 GitHub のトークンとオーナーは localStorage の別キー（`liftlog-gh-token`, `liftlog-gh-owner`）に入れ、data には入れない。
 

@@ -466,7 +466,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/7d'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/9a'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -511,6 +511,10 @@ function clone(x) { return JSON.parse(JSON.stringify(x)); }
 function applyMenu(d) {
   d.customExercises = d.customExercises || [];
   d.exercises = DEFAULT_EXERCISES.concat(d.customExercises);
+  // 自分用メニューが壊れている（空・ローテーション用のメニューが無い）ときは初期メニューを使う。
+  // そのまま使うとホーム画面が出せなくなるため。
+  const ok = Array.isArray(d.customTemplates) && d.customTemplates.some(t => t && t.kind === 'main' && Array.isArray(t.items));
+  if (!ok) d.customTemplates = null;
   d.templates = d.customTemplates || clone(DEFAULT_TEMPLATES);
   return d;
 }
