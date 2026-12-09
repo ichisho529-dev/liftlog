@@ -475,7 +475,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10d'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10e'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1682,7 +1682,8 @@ function renderSession() {
     const open = i === ui.openIndex;
     const done = target && e.sets.length >= target.sets;
     const prev = lastRecordOf(e.exerciseId, target);
-    const prevText = prev ? `前回 ${prev.sets.map(x => `${fmtW(x.w)}×${x.r}`).join(' ')}` : '前回 —';
+    // 前回の余力も添える（余力0なら今日は同じ重さで、などの判断に使う）
+    const prevText = prev ? `前回 ${prev.sets.map(x => `${fmtW(x.w)}×${x.r}`).join(' ')}${prev.rir != null ? ` · 余力${RIR_LABELS[prev.rir]}` : ''}` : '前回 —';
     // セットの進み具合は点で見せる（●=済み ○=残り）
     const nSets = Math.max(target ? target.sets : 0, e.sets.length);
     const pips = Array.from({ length: nSets }, (_, k) => `<i class="${k < e.sets.length ? 'on' : ''}"></i>`).join('');
