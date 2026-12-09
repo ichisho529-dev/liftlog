@@ -1,7 +1,7 @@
 # LiftLog 設計書
 
 作った後から見直して書いた設計書。各項目に「現状」と「見直しで見つけたこと」を書く。
-最終更新：2026-12-09（版 12/9d 時点）
+最終更新：2026-12-10（版 12/10i 時点。夜間の変更は docs/OVERNIGHT.md）
 
 目次
 
@@ -74,7 +74,12 @@ MoSCoW 法で分類する。Must＝必須、Should＝あるべき、Could＝あ�
 | Should | 種目の入れ替え（今日だけ）・メニュー編集・自作種目 | ✅ |
 | Should | ファイルへの書き出し・読み込み | ✅ |
 | Should | 部位別画面に「今週の実績」を出す | ✅（12/9d） |
-| Could | 停滞の検出（同じ重さ×回数が 3 回続いたら知らせる） | 未・提案 |
+| Should | 停滞の検出（同じ重さで 3 回伸びていなければ知らせ、今日だけ 1 割下げる候補） | ✅（12/10a） |
+| Should | 減量中の筋力維持チェック（推定1RM の 4 週変化） | ✅（12/10b） |
+| Should | 食事の目安（たんぱく質・不足カロリー） | ✅（12/10c） |
+| Should | ウエスト身長比（設定に身長） | ✅（12/10d） |
+| Should | 記録中に前回の余力・過去 5 回を表示 | ✅（12/10e・h） |
+| Should | 同期が 24 時間止まっていたら警告 | ✅（12/10i） |
 | Could | 部位の細分化（肩を前・横・後ろに分ける） | 未・提案 |
 | Could | ディロード週の提案（根拠は弱い） | 未・提案 |
 | Won't | ヘルスケア連携 | 却下（2026-12-09） |
@@ -82,7 +87,7 @@ MoSCoW 法で分類する。Must＝必須、Should＝あるべき、Could＝あ�
 | Won't | 外部ライブラリ・ネイティブアプリ化 | 1 ファイル・オフラインの方針に反する |
 
 **見つけたこと**
-- Must と Should はすべてできている。次に手を付けるなら停滞の検出が、毎週の判断に直接効く。
+- Must と Should はすべてできている。残りの Could は部位の細分化とディロード週の提案（どちらも本人の判断待ち）。
 
 ## 5. 画面構成・サイトマップ
 
@@ -304,6 +309,7 @@ GitHub 非公開リポジトリ liftlog-data / data.json
 ```bash
 node .claude/skills/liftlog/scripts/sync-test.js index.html   # 同期 6 パターン → ALL PASSED
 node .claude/skills/liftlog/scripts/smoke.js index.html 1500  # 無作為タップ → NO ERRORS
+node .claude/skills/liftlog/scripts/logic-test.js index.html  # 判定ロジック → ALL PASSED
 ```
 
 画面を変えたときは、iPhone 14 の大きさでスクリーンショットを撮って確認する。`APP_VERSION` を更新してから push する。
@@ -312,5 +318,5 @@ node .claude/skills/liftlog/scripts/smoke.js index.html 1500  # 無作為タッ�
 
 本人の了承が必要。
 
-1. 停滞の検出。
-2. 部位の細分化。
+1. 部位の細分化。
+2. ディロード週の提案（根拠は弱い）。

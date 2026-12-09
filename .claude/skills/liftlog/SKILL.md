@@ -64,10 +64,11 @@ LiftLog は外部ライブラリなしの `index.html` 1 ファイルで動く�
 作業ファイルを直接このリポジトリで編集するか、別の作業コピーからコピーしてくる。
 
 1. **`APP_VERSION` を更新する。** `index.html` の `const APP_VERSION = '…'` を `'月/日+英字'` の形にする（例: `'12/7d'` の次の同日版は `'12/7e'`、別の日なら `'12/9a'`）。設定画面の右上に出て、ユーザーが新しい版になったかを確かめるのに使う。
-2. **テストを流す**（両方とも Playwright を使う。この環境には入っている）。
+2. **テストを流す**（どれも Playwright を使う。この環境には入っている）。
    ```bash
    node .claude/skills/liftlog/scripts/sync-test.js index.html   # 同期 6 パターン。ALL PASSED であること
    node .claude/skills/liftlog/scripts/smoke.js index.html 1500  # 無作為タップ。NO ERRORS であること
+   node .claude/skills/liftlog/scripts/logic-test.js index.html  # 重量アップ・停滞・推定1RMの判定。ALL PASSED であること
    ```
    画面を変えたら、iPhone 14 の大きさでスクリーンショットを撮って自分で見る（`deviceScaleFactor: 1`）。
 3. **commit して push する**（ユーザーは main への push を許可済み）。

@@ -1,0 +1,84 @@
+// LiftLog のトレーニング判定ロジックの回帰テスト（重量アップ・停滞・推定1RMの変化など）。
+// 使い方: node logic-test.js /path/to/index.html
+// 架空のデータだけを使う。1 つでも失敗したら終了コード 1。
+const { chromium, devices } = require('playwright');
+const path = require('path');
+const file = path.resolve(process.argv[2] || 'index.html');
+
+const ses = (id, date, tid, ex, sets, rir = 1) => ({ id, date, templateId: tid, note: '', entries: [{ exerciseId: ex, note: '', sets, rir }] });
+const S = (w, rs) => rs.map(r => ({ w, r }));
+
+let failed = 0;
+const check = (name, ok, info) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  ' + JSON.stringify(info)}`); if (!ok) failed++; };
+
+async function withData(sessions, fn) {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ ...devices['iPhone 14'] });
+  await ctx.addInitScript(x => {
+    if (!sessionStorage.getItem('i')) { sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('liftlog', x); }
+    window.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+  }, JSON.stringify({ sessions, body: [], customTemplates: null }));
+  const p = await ctx.newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + file);
+  await fn(p);
+  check('no page errors', errs.length === 0, errs);
+  await b.close();
+}
+
+(async () => {
+  // 重量アップ：重い種目は余力0なら据え置き、余力1〜2なら +1 段階・回数下限
+  await withData([ses('a', '2026-12-01', 'u1', 'bench', S(60, [6, 6, 6]), 0)], async p => {
+    const r = await p.evaluate(() => { actions.start({ id: 'u1' }); return data.draft.entries[0]; });
+    check('heavy + RIR0 → same weight', r.input.w === 60 && !r.autoUp, r.input);
+  });
+  await withData([ses('a', '2026-12-01', 'u1', 'bench', S(60, [6, 6, 6]), 1)], async p => {
+    const r = await p.evaluate(() => { actions.start({ id: 'u1' }); return data.draft.entries[0]; });
+    check('heavy + RIR1 → auto +2.5kg × repMin', r.input.w === 62.5 && r.input.r === 4 && r.autoUp?.w === 60, r);
+    const back = await p.evaluate(() => { actions.revertProgress({ i: 0 }); return data.draft.entries[0].input; });
+    check('revert → previous weight', back.w === 60 && back.r === 6, back);
+  });
+  // 補助種目は余力0でも上げる
+  await withData([ses('a', '2026-12-01', 'u1', 'cs_row', S(20, [12, 12, 12]), 0)], async p => {
+    const r = await p.evaluate(() => { actions.start({ id: 'u1' }); return data.draft.entries[1].input; });
+    check('accessory + RIR0 → still progresses', r.w === 22 && r.r === 8, r);
+  });
+  // 上限に届いていなければ据え置き
+  await withData([ses('a', '2026-12-01', 'u1', 'bench', S(60, [6, 6, 4]), 1)], async p => {
+    const r = await p.evaluate(() => { actions.start({ id: 'u1' }); return data.draft.entries[0].input; });
+    check('not all sets at top → same weight', r.w === 60, r);
+  });
+  // 停滞：同じ重さで3回、回数が増えていない
+  await withData([
+    ses('a', '2026-11-20', 'u1', 'bench', S(60, [6, 5, 4])), ses('b', '2026-11-27', 'u1', 'bench', S(60, [6, 5, 4])), ses('c', '2026-12-04', 'u1', 'bench', S(60, [6, 5, 4])),
+  ], async p => {
+    const st = await p.evaluate(() => stallOf('bench', findTemplate('u1').items[0]));
+    check('stall detected after 3 flat sessions', st && st.w === 60, st);
+  });
+  await withData([
+    ses('a', '2026-11-20', 'u1', 'bench', S(60, [5, 4, 4])), ses('b', '2026-11-27', 'u1', 'bench', S(60, [6, 5, 4])), ses('c', '2026-12-04', 'u1', 'bench', S(60, [6, 5, 5])),
+  ], async p => {
+    const st = await p.evaluate(() => stallOf('bench', findTemplate('u1').items[0]));
+    check('no stall when reps are growing', st === null, st);
+  });
+  // 回数範囲が違う記録（U2の軽いベンチ）は停滞の判定に混ぜない
+  await withData([
+    ses('a', '2026-11-20', 'u1', 'bench', S(60, [6, 5, 4])), ses('b', '2026-11-27', 'u2', 'bench', S(45, [10, 10, 9])), ses('c', '2026-12-04', 'u1', 'bench', S(60, [6, 5, 4])),
+  ], async p => {
+    const st = await p.evaluate(() => stallOf('bench', findTemplate('u1').items[0]));
+    check('other rep range is not mixed in', st === null, st);
+  });
+  // 推定1RMの4週間の変化：28日以上前の2回の高い方 vs それより後の直近2回の高い方
+  await withData([], async p => {
+    const ch = await p.evaluate(() => e1rmChange([
+      { date: '2026-10-20', v: 70 }, { date: '2026-10-27', v: 72 }, { date: '2026-11-24', v: 66 }, { date: '2026-12-01', v: 64 },
+    ]));
+    check('e1rmChange uses smoothed points', Math.abs(ch - (66 - 72) / 72 * 100) < 0.01, ch);
+    const none = await p.evaluate(() => e1rmChange([{ date: '2026-11-24', v: 66 }, { date: '2026-12-01', v: 64 }]));
+    check('e1rmChange null without 4 weeks of data', none === null, none);
+    const j = await p.evaluate(() => [strengthJudge(-2).text, strengthJudge(-5).text, strengthJudge(-8).text]);
+    check('strengthJudge thresholds', j.join() === '維持,やや低下,低下', j);
+  });
+  console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
+  process.exit(failed ? 1 : 0);
+})();
