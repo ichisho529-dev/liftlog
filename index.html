@@ -485,7 +485,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10s'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10t'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -904,7 +904,18 @@ function render() {
   // 記録中は下のタブを出さない（SET ボタンの近くで押し間違えて画面が変わらないように）。ホームへは左上の ‹ で戻る
   document.getElementById('tabs').innerHTML = ui.screen === 'session' ? '' : renderTabs();
   document.body.classList.toggle('in-session', ui.screen === 'session');
+  labelInputs();
   syncWakeLock();
+}
+
+/* 読み上げ（VoiceOver）用：見出し付きの入力欄に、その見出しを名前として付ける。
+   label と input が別要素で結び付いていないため、そのままだと「テキストフィールド」としか読まれない */
+function labelInputs() {
+  document.querySelectorAll('#app .stepper').forEach(st => {
+    const lb = st.querySelector(':scope > label'); if (!lb) return;
+    const name = [...lb.childNodes].filter(n => !(n.classList && n.classList.contains('hint'))).map(n => n.textContent).join('').trim();
+    st.querySelectorAll('input, select').forEach(el => { if (!el.hasAttribute('aria-label') && name) el.setAttribute('aria-label', name); });
+  });
 }
 
 /* 記録中は画面を消さない（セット間の休憩で画面が暗くなり、毎回ロック解除するのを防ぐ）
@@ -1212,7 +1223,7 @@ function renderMenuEdit() {
   let html = subHead('menu', `${esc(t.name)}`) + ``;
   t.items.forEach((it, i) => {
     html += `<div class="card">
-      <select data-menu="exercise" data-i="${i}">${exerciseOptions(it.exerciseId)}</select>
+      <select data-menu="exercise" data-i="${i}" aria-label="${i + 1}番目の種目">${exerciseOptions(it.exerciseId)}</select>
       <div class="menu-row"><span>セット</span>${miniStepper(i, 'sets', it.sets)}</div>
       <div class="menu-row"><span>回数</span>${miniStepper(i, 'repMin', it.repMin)}<span>〜</span>${miniStepper(i, 'repMax', it.repMax)}</div>
       <div class="menu-row"><span>休憩</span>
@@ -1220,13 +1231,13 @@ function renderMenuEdit() {
         ${it.rest != null ? `<button class="chip" data-action="menuRestAuto" data-i="${i}">自動に戻す</button>` : '<span class="sub" style="font-size:13px">自動</span>'}</div>
       <div class="sub" style="font-size:13px">${isHeavy(it) ? '重い種目：余力2〜3回・推定1RM（自動の休憩は3分）' : '補助種目：余力1〜2回（自動の休憩は2分）'}</div>
       <div class="row" style="margin-top:8px">
-        <button data-action="menuMove" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button data-action="menuMove" data-i="${i}" data-d="1" ${i === t.items.length - 1 ? 'disabled' : ''}>↓</button>
+        <button data-action="menuMove" data-i="${i}" data-d="-1" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button data-action="menuMove" data-i="${i}" data-d="1" aria-label="下へ" ${i === t.items.length - 1 ? 'disabled' : ''}>↓</button>
         <button class="danger" data-action="menuDelete" data-i="${i}">削除</button>
       </div></div>`;
   });
   html += `<h2>種目を追加</h2><div class="card">
-      <select id="addExSelect">${exerciseOptions(null)}</select>
+      <select id="addExSelect" aria-label="追加する種目">${exerciseOptions(null)}</select>
       <button class="primary block" style="margin-top:8px" data-action="menuAdd">追加（3セット×8〜12回）</button>
       <div style="height:8px"></div>
       <button class="block" data-action="openNewEx" data-back="menuEdit">リストにない種目を作る</button></div>`;
@@ -1384,9 +1395,9 @@ function renderPlan() {
     }).join('')}</div>
     <div class="card">
       <div class="cal-nav">
-        <button data-action="planMonth" data-d="-1" ${canPrev ? '' : 'disabled'}>‹</button>
+        <button data-action="planMonth" data-d="-1" aria-label="前の月" ${canPrev ? '' : 'disabled'}>‹</button>
         <b>${y}年${m}月</b>
-        <button data-action="planMonth" data-d="1" ${canNext ? '' : 'disabled'}>›</button>
+        <button data-action="planMonth" data-d="1" aria-label="次の月" ${canNext ? '' : 'disabled'}>›</button>
       </div>
       <div class="cal">${'月火水木金土日'.split('').map(w => `<div class="cal-w">${w}</div>`).join('')}${cells}</div>
       <div class="cal-legend"><span><i class="tr"></i>トレーニング</span><span><u>1〜7日</u> 体組成を測る週</span><span><i class="ms">体</i>体脂肪あり</span><span>★ ゴール</span></div>
@@ -1968,8 +1979,8 @@ function renderDetailEdit(d) {
     if (e.sets.length) html += `<div class="edit-set edit-head"><b></b><span>kg</span><span>回</span><i></i></div>`;
     e.sets.forEach((x, k) => {
       html += `<div class="edit-set"><b>${k + 1}</b>
-        <input class="field" inputmode="decimal" data-edit="w" data-e="${ei}" data-k="${k}" value="${fmtW(x.w)}">
-        <input class="field" inputmode="numeric" data-edit="r" data-e="${ei}" data-k="${k}" value="${x.r}">
+        <input class="field" inputmode="decimal" aria-label="${k + 1}セット目の重さ" data-edit="w" data-e="${ei}" data-k="${k}" value="${fmtW(x.w)}">
+        <input class="field" inputmode="numeric" aria-label="${k + 1}セット目の回数" data-edit="r" data-e="${ei}" data-k="${k}" value="${x.r}">
         <button class="x" data-action="editDelSet" data-e="${ei}" data-k="${k}" aria-label="削除">×</button></div>`;
     });
     if (!e.sets.length) html += `<div class="sub">（この種目は保存時に外れます）</div>`;
