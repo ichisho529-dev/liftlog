@@ -482,7 +482,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10m'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10n'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1879,8 +1879,18 @@ function renderHistory() {
   const list = sortedSessions();
   if (!list.length) return `<h1>履歴</h1><p class="sub">まだ記録がありません。</p>`;
   let html = `<h1>履歴</h1>`;
+  // 週（月曜始まり）ごとに見出しを入れ、その週の回数とセット数を添える（週4回の目標に対して振り返りやすく）
+  const setsOf = s => s.entries.reduce((a, e) => a + e.sets.length, 0);
+  const weeks = new Map();
+  for (const s of list) { const m = mondayOf(s.date); const w = weeks.get(m) || { n: 0, sets: 0 }; w.n++; w.sets += setsOf(s); weeks.set(m, w); }
+  let curMon = null;
   for (const s of list) {
-    const n = s.entries.reduce((a, e) => a + e.sets.length, 0);
+    const mon = mondayOf(s.date);
+    if (mon !== curMon) {
+      curMon = mon; const w = weeks.get(mon);
+      html += `<h2>${fmtDate(mon).replace(/\(.\)/, '')}の週 <span class="sub tiny">${w.n}/${WEEKLY_GOAL}回 · ${w.sets}セット</span></h2>`;
+    }
+    const n = setsOf(s);
     html += `<button class="list-item" data-action="openDetail" data-id="${s.id}">
       <div class="t">${fmtDate(s.date)}　${esc(findTemplate(s.templateId).name)}</div>
       <div class="sub">${s.entries.length}種目・${n}セット</div>
