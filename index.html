@@ -171,6 +171,7 @@
   .wrap-row button { flex: none; min-height: 40px; padding: 0 12px; }
   .plan-head { font-size: 17px; font-weight: 700; }
   .hint-link { margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; color: var(--sub); }
+  .next-up { font-size: 15px; line-height: 1.6; } .next-up div { margin-top: 4px; }
   .keep-row { display: grid; grid-template-columns: 1fr auto 4.5em; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
   .pace.badge { margin: 0; padding: 2px 10px; font-size: 13px; }
   .pace { margin-top: 8px; border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--card2); }
@@ -481,7 +482,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10j'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10k'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1574,9 +1575,24 @@ function renderHome() {
   if (syncStale()) html += `<button class="warn block" data-action="nav" data-to="settings" data-open="sync">⚠ GitHubと1日以上同期できていません ›</button>`;
   const last = sortedSessions()[0];
   if (last && last.date === today() && !data.draft) {
+    html += nextUpCard(last);
     html += `<button class="block ghost" data-action="reopenSession" data-id="${last.id}">＋ 今日の記録に追加（${esc(findTemplate(last.templateId).name)}）</button>`;
   }
   return html;
+}
+
+// 今日のトレーニング後：次にこのメニューをやるとき重さを上げる種目（ダブルプログレッションの結果）
+function nextUpCard(s) {
+  const t = findTemplate(s.templateId);
+  const ups = [];
+  for (const e of s.entries) {
+    const item = t.items.find(x => x.exerciseId === e.exerciseId || x.exerciseId === e.swappedFrom);
+    if (!item || !canProgress({ sets: e.sets, rir: e.rir ?? null }, item)) continue;
+    const ex = findExercise(e.exerciseId);
+    ups.push(`${esc(ex.name)} ${fmtW(round2(e.sets[0].w + ex.step))}kg`);
+  }
+  return `<div class="card next-up"><span class="t-label">次回の${esc(t.name.split(' ')[0])}</span>
+    <div>${ups.length ? `▲ ${ups.join('、')}` : '重さは据え置き。回数を1回でも伸ばす'}</div></div>`;
 }
 
 function renderHero() {
