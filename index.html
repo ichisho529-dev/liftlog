@@ -481,7 +481,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10i'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10j'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -799,7 +799,9 @@ function canProgress(prev, item) {
 function startInput(exerciseId, item) {
   const prev = lastRecordOf(exerciseId, item);
   const first = prev ? prev.sets[0] : null;
-  const base = { w: first ? first.w : (item?.startW ?? 0), r: first ? first.r : (item?.repMin ?? 8) };
+  // 初めての種目でメニューに開始重量も無ければ、バーベル種目はバーだけの重さから（0kgから押し上げなくて済むように）
+  const fresh = item?.startW ?? (BARBELL.has(exerciseId) ? data.settings.barW : 0);
+  const base = { w: first ? first.w : fresh, r: first ? first.r : (item?.repMin ?? 8) };
   if (!canProgress(prev, item)) return { input: base };
   const step = findExercise(exerciseId).step;
   return { input: { w: round2(first.w + step), r: item.repMin }, autoUp: base };
@@ -2119,7 +2121,7 @@ const actions = {
     delete e.warmups; // 別の種目のウォームアップなので外す
     // 入力欄の初期値：替えた種目の前回の1セット目（無ければ0kg）× 目標回数の下限
     const item = findTemplate(data.draft.templateId).items[i];
-    const fresh = startInput(ds.id, item ? { ...item, startW: 0 } : null);
+    const fresh = startInput(ds.id, item ? { ...item, startW: undefined } : null); // 元の種目の開始重量は使わない
     e.input = fresh.input;
     if (fresh.autoUp) e.autoUp = fresh.autoUp; else delete e.autoUp;
     ui.swapIndex = null;
