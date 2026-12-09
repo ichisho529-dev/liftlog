@@ -267,6 +267,8 @@
   .pips i.on { background: var(--accent); border-color: var(--accent); }
   .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 0 14px 12px; font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
   .ex.open .meta { padding-top: 10px; }
+  .prev-link { background: none; border: none; color: var(--sub); font: inherit; padding: 0; min-height: 44px; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .hist-list { padding: 0 14px 10px; font-size: 13px; line-height: 1.8; font-variant-numeric: tabular-nums; }
   .meta .tgt { color: var(--text); background: var(--card2); border-radius: 999px; padding: 3px 10px; font-weight: 600; }
   .lbl { font-family: var(--num); font-size: 12px; letter-spacing: .1em; color: var(--sub); align-self: center; margin-right: 2px; }
   .log-btn { font-family: var(--num); font-size: 24px; letter-spacing: .08em; }
@@ -479,7 +481,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10g'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10h'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -634,7 +636,7 @@ function sameRangeRecords(exerciseId, item, exceptSessionId) {
     if (!e) continue;
     const it = findTemplate(s.templateId)?.items.find(x => x.exerciseId === exerciseId || x.exerciseId === e.swappedFrom);
     if (item && !(it && it.repMin === item.repMin && it.repMax === item.repMax)) continue;
-    out.push(e);
+    out.push({ ...e, date: s.date });
   }
   return out;
 }
@@ -1691,7 +1693,7 @@ function renderSession() {
     const done = target && e.sets.length >= target.sets;
     const prev = lastRecordOf(e.exerciseId, target);
     // 前回の余力も添える（余力0なら今日は同じ重さで、などの判断に使う）
-    const prevText = prev ? `前回 ${prev.sets.map(x => `${fmtW(x.w)}×${x.r}`).join(' ')}${prev.rir != null ? ` · 余力${RIR_LABELS[prev.rir]}` : ''}` : '前回 —';
+    const prevText = prev ? `前回 ${prev.sets.map(x => `${fmtW(x.w)}×${x.r}`).join(' ')}${prev.rir != null ? ` · 余力${RIR_LABELS[prev.rir] ?? prev.rir}` : ''}` : '前回 —';
     // セットの進み具合は点で見せる（●=済み ○=残り）
     const nSets = Math.max(target ? target.sets : 0, e.sets.length);
     const pips = Array.from({ length: nSets }, (_, k) => `<i class="${k < e.sets.length ? 'on' : ''}"></i>`).join('');
@@ -1702,7 +1704,14 @@ function renderSession() {
       <button class="ex-head" data-action="openEx" data-i="${i}">
         <span class="name">${esc(ex.name)}${e.swappedFrom ? `<span class="swapped">（${esc(findExercise(e.swappedFrom).name)}の代わり）</span>` : ''}</span><span class="count">${needRir ? '<span class="rir-badge">余力？</span>' : ''}<span class="pips">${pips}</span></span>
       </button>
-      <div class="meta">${target ? `<span class="tgt">${esc(shortTarget(target))}</span>` : ''}<span>${esc(prevText)}</span></div>`;
+      <div class="meta">${target ? `<span class="tgt">${esc(shortTarget(target))}</span>` : ''}${open && prev
+        ? `<button class="prev-link" data-action="toggleHist" data-i="${i}">${esc(prevText)} ${ui.histOpen === i ? '▴' : '▾'}</button>`
+        : `<span>${esc(prevText)}</span>`}</div>`;
+    // 「前回」を押すと、同じ回数範囲の過去5回を出す（伸び方・停滞をその場で確かめられる）
+    if (open && ui.histOpen === i) {
+      const recs = sameRangeRecords(e.exerciseId, target, d.id).slice(0, 5);
+      html += `<div class="hist-list">${recs.map(r => `<div><span class="sub">${fmtDate(r.date)}</span> ${esc(groupSets(r.sets))}${r.rir != null ? `<span class="sub"> · 余力${RIR_LABELS[r.rir] ?? r.rir}</span>` : ''}</div>`).join('')}</div>`;
+    }
 
     if (open && ui.swapIndex === i) {
       html += `<div class="ex-body">${renderSwapList(i, e)}</div></section>`;
@@ -2134,6 +2143,8 @@ const actions = {
     ui.noteOpen = Number(ds.i); render();
     document.querySelector(`textarea[data-field="exNote"][data-i="${ds.i}"]`)?.focus();
   },
+
+  toggleHist(ds) { const i = Number(ds.i); ui.histOpen = ui.histOpen === i ? null : i; render(); },
 
   // 停滞したときに、今日だけ重さを1割下げる（メニューは変えない）。回数は範囲の上の方から積み直す
   stallReset(ds) {
