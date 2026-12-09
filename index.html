@@ -172,6 +172,8 @@
   .plan-head { font-size: 17px; font-weight: 700; }
   .set-link.hint-link { margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; color: var(--sub); background: var(--card); padding: 0 14px; }
   .next-up { font-size: 15px; line-height: 1.6; } .next-up div { margin-top: 4px; }
+  .ref-row { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
+  .ref-row:last-child { border-bottom: none; }
   .keep-row { display: grid; grid-template-columns: 1fr auto 4.5em; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
   .pace.badge { margin: 0; padding: 2px 10px; font-size: 13px; }
   .pace { margin-top: 8px; border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--card2); }
@@ -482,7 +484,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10o'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10p'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -896,7 +898,7 @@ function firstUnfinishedIndex() {
 function render() {
   if (ui.screen === 'session' && !data.draft) ui.screen = 'home';
   const screens = { home: renderHome, session: renderSession, history: renderHistory, detail: renderDetail, settings: renderSettings, body: renderBody, strength: renderStrength,
-                    menu: renderMenu, menuEdit: renderMenuEdit, newEx: renderNewEx, plan: renderPlan, muscles: renderMuscles };
+                    menu: renderMenu, menuEdit: renderMenuEdit, newEx: renderNewEx, plan: renderPlan, muscles: renderMuscles, refs: renderRefs };
   document.getElementById('app').innerHTML = screens[ui.screen]();
   // 記録中は下のタブを出さない（SET ボタンの近くで押し間違えて画面が変わらないように）。ホームへは左上の ‹ で戻る
   document.getElementById('tabs').innerHTML = ui.screen === 'session' ? '' : renderTabs();
@@ -927,7 +929,7 @@ function syncWakeLock() {
 function renderTabs() {
   const tab = (to, label) => {
     const active = ui.screen === to || (to === 'home' && ['session', 'body', 'strength', 'plan', 'muscles'].includes(ui.screen)) || (to === 'history' && ui.screen === 'detail')
-      || (to === 'settings' && ['menu', 'menuEdit', 'newEx'].includes(ui.screen));
+      || (to === 'settings' && ['menu', 'menuEdit', 'newEx', 'refs'].includes(ui.screen));
     return `<button class="${active ? 'active' : ''}" data-action="nav" data-to="${to}">${label}</button>`;
   };
   return tab('home', 'ホーム') + tab('history', '履歴') + tab('settings', '設定');
@@ -1140,6 +1142,40 @@ function editableItems() {
 }
 function applyMenuExercises() { data.exercises = DEFAULT_EXERCISES.concat(data.customExercises); }
 
+/* 根拠（参考文献）：アプリの決まりごとと、その元になった研究。DOI は PubMed で確認したもの
+   研究で決まっていない線引き（停滞は3回、筋力低下は−7% など）は「経験則」としてここにも書く */
+const REFS = [
+  { area: 'トレーニング', items: [
+    ['重量アップ：重い種目は余力0なら据え置き、補助種目は上げる', '限界まで追い込んでも筋肥大の上乗せはほぼ無い', 'Refalo 2023', '10.1007/s40279-022-01784-y'],
+    ['〃', '限界に近いほど筋肥大は増えるが、筋力の伸びは余力にほぼ左右されない', 'Robinson 2024', '10.1007/s40279-024-02069-2'],
+    ['部位別セット：補助は0.5セットで数える', '週のセット数が多いほど伸びるが上乗せは小さくなる。補助は0.5で数えるのが最も当てはまる', 'Pelland 2026', '10.1007/s40279-025-02344-w'],
+    ['週10セットの目安線', '週のセット数と筋肥大の用量反応', 'Schoenfeld 2017', '10.1080/02640414.2016.1210197'],
+    ['休憩：重い種目3分・補助2分', '3分休憩は1分より筋力・筋肥大が大きい', 'Schoenfeld 2016', '10.1519/JSC.0000000000001272'],
+    ['〃', '90秒を超えると筋肥大の差ははっきりしない', 'Singer 2024', '10.3389/fspor.2024.1429789'],
+    ['ウォームアップ：本番の約50%→75%', '本番に近い重さまで上げる方が、軽いだけより本番が良い', 'Ribeiro 2020', '10.3390/ijerph17186882'],
+    ['シーテッドレッグカール', '座って行う方がうつ伏せより筋肥大が大きい', 'Maeo 2021', '10.1249/MSS.0000000000002523'],
+    ['オーバーヘッドエクステンション', '腕を頭上にした方が三頭筋の筋肥大が大きい', 'Maeo 2023', '10.1080/17461391.2022.2100279'],
+  ]},
+  { area: '減量', items: [
+    ['減量ペース：週0.5〜1%', '筋肉を残すための推奨ペース', 'Helms 2014', '10.1186/1550-2783-11-20'],
+    ['不足は1日500kcalまで／筋力維持チェック', '減量中も筋力は伸びるが、500kcal超の不足で筋量の増加が止まる', 'Murphy & Koehler 2022', '10.1111/sms.14075'],
+    ['たんぱく質：体重×1.6〜2.2g', '1.6g/kg/日を超えると上積みがほぼ無い', 'Morton 2018', '10.1136/bjsports-2017-097608'],
+    ['たんぱく質：除脂肪量×2.3〜3.1g', '減量中で体脂肪が少ない人の推奨', 'Helms 2014', '10.1123/ijsnem.2013-0054'],
+    ['ウエスト身長比 0.5', 'BMIやウエストだけより病気のリスクをよく見分ける', 'Ashwell 2012', '10.1111/j.1467-789X.2011.00952.x'],
+  ]},
+];
+const RULES_OF_THUMB = ['停滞＝同じ重さで3回伸びていない、1割下げて積み直す', '筋力の低下＝4週で−7%より下（−3%までは推定のぶれ）', 'ペース判定：2週続けて週0.25%未満なら1日150kcal減らす', '1kg ≒ 7700kcal（不足カロリーの概算）', 'ボタンの大きさ：連打は約10mm（Parhi 2006、PubMed外）'];
+
+function renderRefs() {
+  let html = subHead('settings', '根拠') + `<div class="lead">アプリの決まりごとと、その元になった研究（PubMed）。押すと論文が開きます</div>`;
+  for (const g of REFS) {
+    html += `<h2>${g.area}</h2><div class="card list">${g.items.map(([rule, finding, who, doi]) =>
+      `<a class="ref-row" href="https://doi.org/${doi}" target="_blank" rel="noopener"><b>${esc(rule)}</b><span>${esc(finding)}</span><span class="sub tiny">${esc(who)} · doi:${doi}</span></a>`).join('')}</div>`;
+  }
+  html += `<h2>経験則（研究で決まった数字ではない）</h2><div class="card">${RULES_OF_THUMB.map(r => `<div class="sub" style="padding:4px 0">・${esc(r)}</div>`).join('')}</div>`;
+  return html;
+}
+
 // 下位画面の見出し：左上の ‹ で戻る（タップ領域 44pt）＋タイトルを1行に
 function subHead(to, title, right = '') {
   return `<header class="top"><button class="back-ic" data-action="nav" data-to="${to}" aria-label="戻る">‹</button><h1 class="s-title">${title}</h1>${right}</header>`;
@@ -1282,7 +1318,7 @@ function weekAvgFrom(mon, minDays = 1) {
 /* 減るペースの判定（目安。研究の数字そのものではなく、よく使われる運用ルール）
    - 週平均どうしを比べる（1日ごとの体重は水分で±1kg動くため）。記録が3日未満の週は比べない
    - 2週続けて週0.25%未満しか減っていない → 1日150kcal減らすか、歩数を+2000
-   - 週1%より速く減った → 1日150kcal増やす（筋肉を残せる範囲は週0.5〜1%：Helms 2014）
+   - 週1%より速く減った → 1日150kcal増やす（筋肉を残せる範囲は週0.5〜1%：Helms 2014, doi:10.1186/1550-2783-11-20）
    - 開始から2週間は水分と食べ物の量の変化で大きく減りやすいので「減りすぎ」は出さない */
 const PACE = { minDays: 3, slow: 0.25, fast: 1.0, settle: 14 };
 
@@ -2093,6 +2129,7 @@ function renderSettings() {
     ${setRow('height', '身長', data.settings.height ? `${data.settings.height}cm` : '未', `
       <div class="stepper"><label>身長 cm <span class="hint">ウエスト身長比に使う</span></label><input id="heightCm" class="field" inputmode="decimal" value="${data.settings.height ?? ''}" placeholder="—"></div>`)}
     <button class="set-link" data-action="nav" data-to="menu"><span>メニュー編集</span><span class="v">${data.customTemplates ? '編集済み' : ''} ›</span></button>
+    <button class="set-link" data-action="nav" data-to="refs"><span>根拠（参考文献）</span><span class="v">›</span></button>
     </div>`;
 }
 
