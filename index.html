@@ -170,6 +170,8 @@
   .wrap-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .wrap-row button { flex: none; min-height: 40px; padding: 0 12px; }
   .plan-head { font-size: 17px; font-weight: 700; }
+  .keep-row { display: grid; grid-template-columns: 1fr auto 4.5em; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
+  .pace.badge { margin: 0; padding: 2px 10px; font-size: 13px; }
   .pace { margin-top: 8px; border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--card2); }
   .pace.slow { background: #2e2a16; color: #e6d48a; } .pace.fast { background: #3a2020; color: #ffc4c4; } .pace.good { background: #16301f; color: #8fe0b0; }
   .waist { margin-top: 8px; font-size: 15px; } .waist .ok { color: var(--ok); } .waist .down { color: #ffb4b4; }
@@ -472,7 +474,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10a'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10b'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -938,13 +940,28 @@ function isPR(exerciseId, w, r, earlierSetsToday) {
   return v > best + 0.01;
 }
 
-// 28日以上前で一番新しい点と比べる（4週間の変化）
+// 4週間の変化（%）。1回ごとの推定は日によってぶれるので、直近2回の高い方と、28日以上前の2回の高い方を比べる
 function e1rmChange(series) {
   if (!series.length) return null;
   const last = series[series.length - 1];
-  const cut = new Date(last.date); cut.setDate(cut.getDate() - 28);
-  const base = [...series].reverse().find(p => new Date(p.date) <= cut);
-  return base ? (last.v - base.v) / base.v * 100 : null;
+  const cut = addDays(last.date, -28);
+  const before = series.filter(p => p.date <= cut);
+  if (!before.length) return null;
+  const now = Math.max(...series.filter(p => p.date > cut).slice(-2).map(p => p.v));
+  const base = Math.max(...before.slice(-2).map(p => p.v));
+  return (now - base) / base * 100;
+}
+
+/* 減量中の筋力維持の判定
+   減量中でも筋力は伸び続けることが多い（Murphy & Koehler 2022, doi:10.1111/sms.14075）。
+   なので推定1RMがはっきり下がっていたら、減量ペース（1日500kcal超の不足）か疲労を疑う合図にする。
+   −3% までは推定のぶれの範囲、−7% より下は「低下」とする（この線引きは経験則）。 */
+const E1RM_DROP = { ok: -3, bad: -7 };
+function strengthJudge(ch) {
+  if (ch === null) return null;
+  if (ch >= E1RM_DROP.ok) return { cls: 'good', text: '維持' };
+  if (ch >= E1RM_DROP.bad) return { cls: '', text: 'やや低下' };
+  return { cls: 'fast', text: '低下' };
 }
 
 // 折れ線グラフ（SVG）。外部ライブラリなし
@@ -967,6 +984,17 @@ function sparkline(series) {
 
 function renderStrength() {
   let html = subHead('home', '推定1RM') + `<div class="lead">各回のベストセットから推定（kg）</div>`;
+  // 減量中の筋力維持：4週間の変化と判定
+  const rows = e1rmExerciseIds().map(id => ({ id, ch: e1rmChange(e1rmSeries(id)) })).filter(x => x.ch !== null);
+  if (rows.length) {
+    const worst = Math.min(...rows.map(x => x.ch));
+    html += `<h2>筋力の維持 <span class="sub tiny">4週間の変化</span></h2><div class="card">${rows.map(x => {
+      const j = strengthJudge(x.ch);
+      return `<div class="keep-row"><span>${esc(findExercise(x.id).name)}</span><span class="pace badge ${j.cls}">${j.text}</span><span class="vol-num">${fmtPct(x.ch)}</span></div>`;
+    }).join('')}
+      <div class="sub tiny" style="margin-top:6px">${worst < E1RM_DROP.bad ? '下がっている種目があります。減量ペースが速すぎないか（1日500kcal超の不足）と、睡眠・疲労を確認'
+        : '減量中でも筋力は保てる（伸ばせる）のが普通。−7%より下がったら減量ペースを見直す合図'}</div></div>`;
+  }
   // グラフが描ける種目（2回以上記録）だけ出す。空の枠を何個も並べない
   const ids = e1rmExerciseIds(), ready = ids.filter(id => e1rmSeries(id).length >= 2);
   for (const id of ready) html += `<h2>${esc(findExercise(id).name)}</h2><div class="card">${sparkline(e1rmSeries(id))}</div>`;
@@ -1586,7 +1614,7 @@ function renderLiftsStrip() {
     if (ch !== null) anyCh = true;
     return `<div class="lift"><span class="l-name">${short[id] || esc(findExercise(id).name)}</span>
       <span class="l-val">${last ? Math.round(last.v) : '—'}</span>
-      ${ch === null ? '' : `<span class="l-ch ${ch >= -3 ? 'ok' : 'ng'}">${fmtSigned(ch, 1, '%')}</span>`}</div>`;
+      ${ch === null ? '' : `<span class="l-ch ${ch >= E1RM_DROP.ok ? 'ok' : 'ng'}">${fmtSigned(ch, 1, '%')}</span>`}</div>`;
   }).join('');
   return `<button class="lifts" data-action="nav" data-to="strength"><span class="t-label">推定1RM <i>kg${anyCh ? '・4週比' : ''}</i></span><div class="lift-row">${cells}</div></button>`;
 }
