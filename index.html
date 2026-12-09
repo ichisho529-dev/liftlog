@@ -482,7 +482,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10l'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10m'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -901,6 +901,27 @@ function render() {
   // 記録中は下のタブを出さない（SET ボタンの近くで押し間違えて画面が変わらないように）。ホームへは左上の ‹ で戻る
   document.getElementById('tabs').innerHTML = ui.screen === 'session' ? '' : renderTabs();
   document.body.classList.toggle('in-session', ui.screen === 'session');
+  syncWakeLock();
+}
+
+/* 記録中は画面を消さない（セット間の休憩で画面が暗くなり、毎回ロック解除するのを防ぐ）
+   - Screen Wake Lock API。対応していない端末では何もしない
+   - アプリを閉じると自動で外れるので、戻ってきたときに付け直す
+   - 設定でオフにできる（電池を気にする場合） */
+let wakeLock = null;
+function syncWakeLock() {
+  const want = ui.screen === 'session' && data.settings.keepAwake !== false && document.visibilityState === 'visible';
+  if (!('wakeLock' in navigator)) return;
+  if (want && !wakeLock) {
+    wakeLock = 'pending';
+    navigator.wakeLock.request('screen').then(l => {
+      wakeLock = l;
+      l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; });
+      if (!(ui.screen === 'session' && data.settings.keepAwake !== false)) syncWakeLock();
+    }).catch(() => { wakeLock = null; });
+  } else if (!want && wakeLock && wakeLock !== 'pending') {
+    const l = wakeLock; wakeLock = null; l.release().catch(() => {});
+  }
 }
 
 function renderTabs() {
@@ -2051,7 +2072,8 @@ function renderSettings() {
       <div class="topic">${esc(data.settings.ntfyTopic)}</div>
       <div class="row" style="margin-top:8px"><button data-action="copyTopic">コピー</button><button data-action="testNtfy">テスト</button><button data-action="testNtfyNow">すぐ送信</button></div>
       <div class="stepper" style="margin-top:12px"><label>時計用ショートカット名</label><input id="shortcutName" class="field" value="${esc(data.settings.shortcutName)}"></div>
-      <button class="block" data-action="testTimer">時計テスト（10秒）</button>`)}
+      <button class="block" data-action="testTimer">時計テスト（10秒）</button>
+      <div class="row" style="margin-top:12px"><button class="${data.settings.keepAwake !== false ? 'primary' : ''}" data-action="setKeepAwake" data-v="1">記録中は画面を消さない</button><button class="${data.settings.keepAwake === false ? 'primary' : ''}" data-action="setKeepAwake" data-v="0">消える</button></div>`)}
     ${setRow('plates', 'プレート', `バー${fmtW(data.settings.barW)} · ${plates.map(fmtW).join('/')}`, `
       <div class="stepper"><label>バー kg</label><input id="barW" class="field" inputmode="decimal" value="${fmtW(data.settings.barW)}"></div>
       <div class="sub tiny" style="margin-bottom:6px">ジムにあるプレート</div>
@@ -2296,6 +2318,8 @@ const actions = {
     data.settings.plates = ps.includes(p) ? ps.filter(x => x !== p) : [...ps, p];
     save(); render();
   },
+
+  setKeepAwake(ds) { data.settings.keepAwake = ds.v === '1'; save(); render(); },
 
   setRestMode(ds) {
     data.settings.restMode = ds.mode;
@@ -2695,6 +2719,7 @@ function scheduleDraftSync() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { clearTimeout(draftSyncTimer); requestSync(); }
+  syncWakeLock();
 });
 
 // 設定の開閉を覚える（再描画しても閉じないように）
