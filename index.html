@@ -262,6 +262,7 @@
   .rir-ask .q { font-size: 17px; font-weight: 800; margin-bottom: 8px; }
   .rir-ask .q .sub { font-size: 12px; font-weight: 400; margin-left: 8px; }
   .rir-ask .row button { min-height: 56px; }
+  .rir-ask .rir-note { margin-top: 8px; line-height: 1.6; }
   .rir-badge { color: var(--accent); font-weight: 700; margin-right: 8px; font-size: 13px; }
   /* 記録画面 */
   .s-title { margin: 0; font-size: 26px; font-weight: 900; }
@@ -486,7 +487,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10v'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10x'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1176,6 +1177,7 @@ const REFS = [
     ['不足は1日500kcalまで／筋力維持チェック', '減量中も筋力は伸びるが、500kcal超の不足で筋量の増加が止まる', 'Murphy & Koehler 2022', '10.1111/sms.14075'],
     ['たんぱく質：体重×1.6〜2.2g', '1.6g/kg/日を超えると上積みがほぼ無い', 'Morton 2018', '10.1136/bjsports-2017-097608'],
     ['たんぱく質：除脂肪量×2.3〜3.1g', '減量中で体脂肪が少ない人の推奨', 'Helms 2014', '10.1123/ijsnem.2013-0054'],
+    ['体重は7日平均の線で見る', '体重は週末に増えて平日に減る週のリズムがあり、正常な変動', 'Orsama 2014', '10.1159/000356147'],
     ['ウエスト身長比 0.5', 'BMIやウエストだけより病気のリスクをよく見分ける', 'Ashwell 2012', '10.1111/j.1467-789X.2011.00952.x'],
   ]},
 ];
@@ -1830,8 +1832,9 @@ function renderSession() {
       const memo = lastNoteOf(e.exerciseId, d.id);
       if (memo) html += `<div class="prev-note">📝 ${esc(memo.note)}</div>`;
       if (askRir) html += `<div class="rir-ask ${needRir ? 'need' : ''}">
-          <div class="q">余力は？<span class="sub">最後のセット、あと何回</span></div>
+          <div class="q">余力は？<span class="sub">最後のセット、あと何回 · 目標 ${isHeavy(target) ? '2–3' : '1–2'}</span></div>
           <div class="row">${[0, 1, 3].map(v => `<button class="${e.rir === v ? 'primary' : ''}" data-action="setRir" data-i="${i}" data-v="${v}">${RIR_LABELS[v]}</button>`).join('')}</div>
+          ${e.rir === 0 && isHeavy(target) ? `<div class="sub tiny rir-note">重い種目は限界まで行かなくてOK。筋力の伸びは余力にほぼ左右されず、疲れだけ増えます（Robinson 2024）。次回は同じ重さで、1〜2回手前で止める。</div>` : ''}
         </div>`;
       // 重量アップの合図（押したときだけ重量を変える）
       if (canProgress(prev, target)) {
@@ -2036,6 +2039,43 @@ function putBody(date, fields) {
   save();
 }
 
+/* 体重の傾向線：その日までの7日間（その日を含む）に量れた日の平均
+   - 体重は週末に増えて平日に減る「週のリズム」があり、正常な変動（Orsama 2014, doi:10.1159/000356147）。
+     7日分を平均すると曜日のぶれが打ち消され、本当に減っているかが見やすい
+   - 7日間に2日以上の記録がある日だけ線を引く（1日だけだと平均にならない） */
+function weightTrend(days = 56) {
+  const ws = sortedBody().filter(b => b.weight != null).reverse(); // 古い順
+  const from = addDays(today(), -days + 1);
+  return ws.filter(b => b.date >= from).map(b => {
+    const win = ws.filter(x => x.date <= b.date && x.date >= addDays(b.date, -6));
+    return { date: b.date, w: b.weight, t: win.length >= 2 ? win.reduce((a, x) => a + x.weight, 0) / win.length : null };
+  });
+}
+
+function weightTrendCard() {
+  const pts = weightTrend();
+  const tr = pts.filter(p => p.t != null);
+  if (pts.length < 3 || tr.length < 2) return '';
+  const W = 320, H = 130, P = 8;
+  const span = Math.max(1, daysBetween(pts[0].date, pts[pts.length - 1].date));
+  const vs = pts.map(p => p.w);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi - lo < 1.5) { const m = (hi + lo) / 2; lo = m - 0.75; hi = m + 0.75; }
+  const x = d => P + daysBetween(pts[0].date, d) * (W - 2 * P) / span;
+  const y = v => H - P - (v - lo) * (H - 2 * P) / (hi - lo);
+  const dots = pts.map(p => `<circle cx="${x(p.date).toFixed(1)}" cy="${y(p.w).toFixed(1)}" r="3" fill="var(--sub)"/>`).join('');
+  const line = tr.map(p => `${x(p.date).toFixed(1)},${y(p.t).toFixed(1)}`).join(' ');
+  const last = tr[tr.length - 1];
+  const wkAgo = [...tr].reverse().find(p => p.date <= addDays(last.date, -7));
+  const ch = wkAgo ? last.t - wkAgo.t : null;
+  return `<h2>傾向 <span class="sub tiny">7日平均の線</span></h2><div class="card">
+    <div class="keep-row"><span>いまの傾向</span><b>${last.t.toFixed(1)}kg</b><span class="vol-num">${ch === null ? '' : `${fmtSigned(ch, 1)}kg/週`}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" class="graph" role="img" aria-label="体重の推移と7日平均の線">${dots}
+      <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/></svg>
+    <div class="graph-axis"><span>${fmtDate(pts[0].date)}</span><span>点＝毎日・線＝7日平均</span><span>${fmtDate(pts[pts.length - 1].date)}</span></div>
+    <div class="sub tiny">1日ごとの体重は水分や食事で上下し、週末に増えて平日に減るのが普通です。線の向きで判断します。</div></div>`;
+}
+
 function renderWeight() {
   const t = ui.bodyDate || today();
   // その日の記録があればその値、無ければその日より前の最後の値から始める
@@ -2055,6 +2095,7 @@ function renderWeight() {
     </div>`;
   const list = sortedBody().filter(b => b.weight != null).slice(0, 21);
   if (!list.length) return html;
+  html += weightTrendCard();
   html += `<h2>最近</h2><div class="card list">`;
   list.forEach((b, k) => {
     const prev = list[k + 1];
