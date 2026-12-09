@@ -18,7 +18,7 @@
 
 ```
 data = {
-  version, sessions: [{ id, date, templateId, note, entries: [{ exerciseId, note, sets: [{ w, r, pr? }], warm?, rir, pain? }] }],
+  version, sessions: [{ id, date, templateId, note, entries: [{ exerciseId, note, sets: [{ w, r, pr? }], warmups?, rir, pain? }] }],
   body: [{ date, weight, bodyFat, waist? }],   // 1日1件
   draft: 記録中のセッション or null,
   customTemplates: null（初期メニューを使う） or テンプレート配列,
