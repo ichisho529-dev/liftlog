@@ -280,6 +280,7 @@
   .log-btn span { font-family: system-ui, sans-serif; font-size: 15px; letter-spacing: 0; margin-left: 6px; }
   .tools { display: flex; gap: 8px; margin: 10px 0; }
   .tools .chip { flex: 1; text-align: center; justify-content: center; }
+  .tools .chip.note-chip { flex: none; width: 56px; padding: 0; font-size: 20px; }
   .text-btn { display: block; width: 100%; background: none; border: none; color: var(--sub); font-size: 14px; min-height: 48px; margin-top: 4px; }
   .plates { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
   .bar-end { width: 18px; height: 8px; background: #9a9a95; border-radius: 2px; margin-right: 2px; }
@@ -484,7 +485,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10p'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10q'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1877,7 +1878,7 @@ function renderSession() {
           ${e.sets.length ? '' : `<button class="chip" data-action="addWarm" data-i="${i}">W として記録</button>
           <button class="chip" data-action="swapOpen" data-i="${i}">種目を替える</button>`}
           ${e.sets.length ? `<button class="chip pain-btn ${e.pain ? 'on' : ''}" data-action="togglePain" data-i="${i}">⚠ 痛み${e.pain ? 'あり' : ''}</button>` : ''}
-          ${e.note || ui.noteOpen === i ? '' : `<button class="chip" data-action="openNote" data-i="${i}">📝 メモ</button>`}
+          ${e.note || ui.noteOpen === i ? '' : `<button class="chip note-chip" data-action="openNote" data-i="${i}" aria-label="メモ">📝</button>`}
         </div>`}
         ${e.note || ui.noteOpen === i ? `<textarea data-field="exNote" data-i="${i}" placeholder="メモ">${esc(e.note)}</textarea>` : ''}
       </div>`;
