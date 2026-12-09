@@ -170,6 +170,7 @@
   .wrap-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .wrap-row button { flex: none; min-height: 40px; padding: 0 12px; }
   .plan-head { font-size: 17px; font-weight: 700; }
+  .hint-link { margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; color: var(--sub); }
   .keep-row { display: grid; grid-template-columns: 1fr auto 4.5em; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
   .pace.badge { margin: 0; padding: 2px 10px; font-size: 13px; }
   .pace { margin-top: 8px; border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--card2); }
@@ -474,7 +475,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10c'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10d'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1932,6 +1933,18 @@ function renderWeight() {
   return html + '</div>';
 }
 
+/* ウエスト身長比（ウエスト ÷ 身長）
+   BMI やウエストだけより、心臓・代謝の病気のリスクをよく見分ける（Ashwell 2012, doi:10.1111/j.1467-789X.2011.00952.x）。
+   目安の境目 0.5（ウエストを身長の半分未満に）は広く使われている値。 */
+function whtrCard(waist) {
+  const h = data.settings.height;
+  if (!h) return `<button class="set-link hint-link" data-action="nav" data-to="settings" data-open="height"><span>身長を入れるとウエスト身長比が出ます</span><span class="v">›</span></button>`;
+  if (!waist) return '';
+  const r = waist / h;
+  return `<div class="card"><div class="keep-row"><span>ウエスト身長比</span><span class="pace badge ${r < 0.5 ? 'good' : 'slow'}">${r < 0.5 ? '目安内' : '目安超え'}</span><b>${r.toFixed(2)}</b></div>
+    <div class="sub tiny">目安は 0.5 未満（あなたの身長なら ${(h / 2).toFixed(1)}cm 未満）。${r >= 0.5 ? `あと ${(waist - h / 2).toFixed(1)}cm` : ''}</div></div>`;
+}
+
 function renderWaist() {
   const t = ui.bodyDate || today();
   const ws = waistRecords();
@@ -1944,7 +1957,7 @@ function renderWaist() {
         <button data-action="bodyStep" data-id="bodyWaist" data-d="0.5">+0.5</button></div></div>
       <button class="primary block big" data-action="saveWaist">保存</button>
       <div class="sub tiny" style="margin-top:8px">週1回。体重より脂肪の減り方がわかります</div>
-    </div>`;
+    </div>${whtrCard(v)}`;
   if (!ws.length) return html;
   html += `<h2>最近</h2><div class="card list">`;
   ws.slice(0, 12).forEach(b => {
@@ -1993,6 +2006,8 @@ function renderSettings() {
       <div class="stepper"><label>バー kg</label><input id="barW" class="field" inputmode="decimal" value="${fmtW(data.settings.barW)}"></div>
       <div class="sub tiny" style="margin-bottom:6px">ジムにあるプレート</div>
       <div class="chips">${PLATE_CHOICES.map(p => `<button class="chip plate-chip ${data.settings.plates.includes(p) ? 'primary' : ''}" data-action="togglePlate" data-p="${p}">${fmtW(p)}</button>`).join('')}</div>`)}
+    ${setRow('height', '身長', data.settings.height ? `${data.settings.height}cm` : '未', `
+      <div class="stepper"><label>身長 cm <span class="hint">ウエスト身長比に使う</span></label><input id="heightCm" class="field" inputmode="decimal" value="${data.settings.height ?? ''}" placeholder="—"></div>`)}
     <button class="set-link" data-action="nav" data-to="menu"><span>メニュー編集</span><span class="v">${data.customTemplates ? '編集済み' : ''} ›</span></button>
     </div>`;
 }
@@ -2003,7 +2018,7 @@ function renderSettings() {
 const actions = {
   nav(ds) {
     if (ui.editSet && data.draft) { data.draft.entries[ui.editSet.i].input = ui.editSet.back; ui.editSet = null; save(); }
-    ui.screen = ds.to; if (ds.mode) ui.bodyMode = ds.mode; ui.bodyDate = null; ui.bfOpen = false; render(); window.scrollTo(0, 0); },
+    ui.screen = ds.to; if (ds.mode) ui.bodyMode = ds.mode; if (ds.open) (ui.setOpen ||= {})[ds.open] = true; ui.bodyDate = null; ui.bfOpen = false; render(); window.scrollTo(0, 0); },
 
   // 体重・ウエストの「最近」の行を押すと、その日を直せるように上の入力に出す
   pickBodyDate(ds) { ui.bodyDate = ds.date; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
@@ -2671,6 +2686,12 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', ev => {
   if (ev.target.id === 'importFile' && ev.target.files[0]) importFromFile(ev.target.files[0]);
   // 本番の重量を打ち直したら、ウォームアップの目安を計算し直す（入力を終えたときだけ）
+  if (ev.target.id === 'heightCm') {
+    const v = round2(num(ev.target.value));
+    data.settings.height = v >= 100 && v <= 250 ? v : null;
+    if (ev.target.value.trim() && !data.settings.height) toast('身長を確認してください');
+    save(); render();
+  }
   if (ev.target.id === 'barW') {
     const v = num(ev.target.value);
     data.settings.barW = v > 0 && v < 60 ? round2(v) : 20;
