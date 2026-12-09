@@ -452,6 +452,7 @@ const DEFAULT_TEMPLATES = [
     { exerciseId: 'pullup',     sets: 3, repMin: 6,  repMax: 10, startW: 0 },
     { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
     { exerciseId: 'oh_tri',     sets: 2, repMin: 10, repMax: 15 },
+    { exerciseId: 'side_raise', sets: 2, repMin: 12, repMax: 20 }, // 2026-12-10 追加：肩の横を週2→4セット（Pelland 2026）
   ]},
   { id: 'l2', kind: 'main', name: 'L2 デッドリフト', items: [
     { exerciseId: 'deadlift',   sets: 3, repMin: 3,  repMax: 5 },
@@ -485,7 +486,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10u'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10v'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
