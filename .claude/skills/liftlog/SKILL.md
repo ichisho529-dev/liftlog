@@ -39,7 +39,7 @@ LiftLog は外部ライブラリなしの `index.html` 1 ファイルで動く�
 
 ## コードを変えるとき
 
-まず [references/architecture.md](references/architecture.md) でコードの構成（状態・描画・アクション・同期の仕組み）を確認する。触る場所の関数を `grep -n` で探してから読む。ファイルは約 2700 行あるので、全部は読まない。
+設計の全体像は `docs/DESIGN.md`。まず [references/architecture.md](references/architecture.md) でコードの構成（状態・描画・アクション・同期の仕組み）を確認する。触る場所の関数を `grep -n` で探してから読む。ファイルは約 2700 行あるので、全部は読まない。
 
 守ること:
 
