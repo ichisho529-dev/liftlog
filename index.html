@@ -482,7 +482,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10k'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10l'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -2076,7 +2076,7 @@ const actions = {
   start(ds) {
     if (data.draft && !confirm('入力途中のセッションを破棄して、新しく始めますか？')) return;
     if (data.draft?.resumedFrom) data.sessions.push(data.draft.resumedFrom); // 再開中の記録は元の状態で残す
-    ui.swapIndex = null;
+    ui.swapIndex = null; ui.histOpen = null; ui.noteOpen = null; // 前のセッションで開いていた欄を持ち越さない
     const t = findTemplate(ds.id);
     data.draft = {
       id: newId(), date: today(), templateId: t.id, note: '',
@@ -2117,7 +2117,7 @@ const actions = {
     data.draft = { id: s.id, date: s.date, templateId: s.templateId, note: s.note, entries, resumedFrom: clone(s) };
     data.sessions = data.sessions.filter(x => x.id !== s.id);
     save();
-    ui.swapIndex = null; ui.screen = 'session'; ui.openIndex = firstUnfinishedIndex();
+    ui.swapIndex = null; ui.histOpen = null; ui.noteOpen = null; ui.screen = 'session'; ui.openIndex = firstUnfinishedIndex();
     render(); window.scrollTo(0, 0);
     toast('続きから記録できます');
   },
