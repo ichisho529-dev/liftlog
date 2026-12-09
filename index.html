@@ -474,7 +474,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10b'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10c'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1305,6 +1305,7 @@ function renderPlan() {
     <div class="lead">${fmtDate(PLAN.goal)} · ${esc(PLAN.goalText)}</div>
     ${planNowCard()}
     <div class="card">${planChart()}</div>
+    ${nutritionCard()}
     <div class="phases">${PLAN.phases.map(p => {
       const now = p.from <= t && t <= p.to;
       return `<div class="phase-row ${now ? 'now' : ''}" style="--c:${p.color}"><b>${esc(p.name)}</b><span>${fmtDate(p.from).replace(/\(.\)/, '')}–${fmtDate(p.to).replace(/\(.\)/, '')}</span><span>週−${p.pace}%</span></div>`;
@@ -1337,6 +1338,30 @@ function planNowCard() {
       <div><span class="t-label">週平均</span><span class="t-val">${avg === null ? '—' : avg.toFixed(1)}<small>kg</small></span></div></div>
     ${pc.judge ? `<div class="pace ${pc.judge.cls}">先週 ${fmtPct(pc.last1)}：${esc(pc.judge.text)}</div>` : ''}
     ${ph ? `<div class="sub tiny" style="margin-top:6px">${esc(ph.note)}</div>` : ''}</div>`;
+}
+
+/* 食事の目安（プラン画面）
+   - たんぱく質：体重×1.6g/日を超えても筋量の上積みはほぼ無い（Morton 2018, doi:10.1136/bjsports-2017-097608。上限の目安は2.2g）。
+     減量中で体脂肪が少ないほど多めがよく、除脂肪量×2.3〜3.1g（Helms 2014, doi:10.1123/ijsnem.2013-0054）。
+     体脂肪を記録していれば除脂肪量からの目安も出す。
+   - 不足カロリー：週の減量ペースを 1kg ≒ 7700kcal で1日あたりに直した概算。
+     1日500kcalを超える不足は筋量を落としやすい（Murphy & Koehler 2022, doi:10.1111/sms.14075）。 */
+function nutritionCard() {
+  const t = today();
+  const w = weekAvgFrom(mondayOf(t)) ?? weekAvgFrom(addDays(mondayOf(t), -7)) ?? sortedBody().find(b => b.weight != null)?.weight;
+  if (!w) return '';
+  const bf = sortedBody().find(b => b.bodyFat != null)?.bodyFat;
+  const ph = phaseOf(t);
+  const lo = Math.round(w * 1.6 / 5) * 5, hi = Math.round(w * 2.2 / 5) * 5;
+  const ffm = bf != null ? w * (1 - bf / 100) : null;
+  const deficit = ph ? Math.round(w * ph.pace / 100 * 7700 / 7 / 10) * 10 : null;
+  return `<div class="card">
+    <div class="t-label">食事の目安 <i>体重 ${w.toFixed(1)}kg から</i></div>
+    <div class="keep-row"><span>たんぱく質</span><b>${lo}〜${hi}g / 日</b><span></span></div>
+    ${ffm ? `<div class="sub tiny">除脂肪量 ${ffm.toFixed(0)}kg なら ${Math.round(ffm * 2.3 / 5) * 5}〜${Math.round(ffm * 3.1 / 5) * 5}g（減量中・体脂肪が少ないほど多め）</div>` : ''}
+    ${deficit ? `<div class="keep-row"><span>不足カロリー</span><b>約${deficit}kcal / 日</b><span></span></div>
+    <div class="sub tiny">週−${ph.pace}%から計算した概算。${deficit > 500 ? '<b style="color:var(--hot)">500kcalを超えると筋肉が落ちやすい</b>' : '500kcal以内なら筋肉を保ちやすい'}</div>` : ''}
+  </div>`;
 }
 
 // 目標体重（線）と週平均（点）の比較グラフ
