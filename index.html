@@ -122,7 +122,7 @@
     background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; min-height: 104px; font-weight: 400;
   }
   .t-label { font-size: 12px; color: var(--sub); letter-spacing: .04em; }
-  .t-label i { font-style: normal; opacity: .7; margin-left: 4px; }
+  .t-label i { font-style: normal; margin-left: 4px; }
   .t-val { font-family: var(--num); font-size: 34px; font-weight: 700; line-height: 1.05; margin-top: 4px; }
   .t-val small { font-size: 15px; color: var(--sub); margin-left: 2px; }
   .t-sub { font-size: 12px; color: var(--sub); margin-top: auto; }
@@ -350,7 +350,7 @@
   .date-pill { position: relative; display: inline-flex; align-items: center; overflow: hidden; }
   .date-pill input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: none; }
   .date-pill { min-height: 44px; background: var(--card2); color: var(--text); border: none; border-radius: 999px; padding: 0 12px; font: inherit; font-size: 14px; }
-  .hint { letter-spacing: 0; font-family: system-ui, sans-serif; margin-left: 6px; opacity: .8; }
+  .hint { letter-spacing: 0; font-family: system-ui, sans-serif; margin-left: 6px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .card.list { padding: 4px 14px; }
   .body-row { display: grid; grid-template-columns: 6em 1fr auto 44px; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--line); }
@@ -485,7 +485,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10q'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10r'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
