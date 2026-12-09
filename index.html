@@ -328,6 +328,10 @@
   #toast.undo { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 18px; white-space: nowrap; }
   #toast.undo button { min-height: 44px; border-radius: 999px; padding: 0 16px; background: var(--accent); color: var(--ink); font-weight: 800; border: none; }
   .chip.flash { animation: flash .7s ease-out; }
+  /* iPhone の「視差効果を減らす」がオンなら、動きを止める */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
   @keyframes flash { 0% { background: var(--accent); color: var(--ink); transform: scale(1.08); } 100% { background: var(--card2); transform: scale(1); } }
   .back-ic { min-height: 44px; min-width: 44px; padding: 0; margin-left: -8px; background: none; border: none; font-size: 30px; color: var(--sub); line-height: 1; }
   .top .s-title { flex: 1; }
@@ -381,7 +385,7 @@
 <body>
 <main id="app"></main>
 <nav id="tabs"></nav>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div class="rotate"><b>↻</b>縦向きで使ってください</div>
 
 <script>
@@ -475,7 +479,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10f'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10g'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -835,6 +839,9 @@ function daysSince(isoDateTime) {
 
 let toastTimer;
 let undoFn = null;
+// 「視差効果を減らす」がオンならスクロールも瞬時にする
+const SMOOTH = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -1132,7 +1139,7 @@ function exerciseOptions(selected) {
 function fmtRest(sec) { return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
 
 function miniStepper(i, f, v) {
-  return `<span class="mini"><button data-action="menuStep" data-i="${i}" data-f="${f}" data-d="-1">−</button><b>${v}</b><button data-action="menuStep" data-i="${i}" data-f="${f}" data-d="1">+</button></span>`;
+  return `<span class="mini"><button data-action="menuStep" data-i="${i}" data-f="${f}" data-d="-1" aria-label="減らす">−</button><b>${v}</b><button data-action="menuStep" data-i="${i}" data-f="${f}" data-d="1" aria-label="増やす">+</button></span>`;
 }
 
 function renderMenuEdit() {
@@ -1145,7 +1152,7 @@ function renderMenuEdit() {
       <div class="menu-row"><span>セット</span>${miniStepper(i, 'sets', it.sets)}</div>
       <div class="menu-row"><span>回数</span>${miniStepper(i, 'repMin', it.repMin)}<span>〜</span>${miniStepper(i, 'repMax', it.repMax)}</div>
       <div class="menu-row"><span>休憩</span>
-        <span class="mini"><button data-action="menuRest" data-i="${i}" data-d="-30">−</button><b>${fmtRest(restSeconds(it))}</b><button data-action="menuRest" data-i="${i}" data-d="30">+</button></span>
+        <span class="mini"><button data-action="menuRest" data-i="${i}" data-d="-30" aria-label="休憩を30秒減らす">−</button><b>${fmtRest(restSeconds(it))}</b><button data-action="menuRest" data-i="${i}" data-d="30" aria-label="休憩を30秒増やす">+</button></span>
         ${it.rest != null ? `<button class="chip" data-action="menuRestAuto" data-i="${i}">自動に戻す</button>` : '<span class="sub" style="font-size:13px">自動</span>'}</div>
       <div class="sub" style="font-size:13px">${isHeavy(it) ? '重い種目：余力2〜3回・推定1RM（自動の休憩は3分）' : '補助種目：余力1〜2回（自動の休憩は2分）'}</div>
       <div class="row" style="margin-top:8px">
@@ -2023,7 +2030,7 @@ const actions = {
     ui.screen = ds.to; if (ds.mode) ui.bodyMode = ds.mode; if (ds.open) (ui.setOpen ||= {})[ds.open] = true; ui.bodyDate = null; ui.bfOpen = false; render(); window.scrollTo(0, 0); },
 
   // 体重・ウエストの「最近」の行を押すと、その日を直せるように上の入力に出す
-  pickBodyDate(ds) { ui.bodyDate = ds.date; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+  pickBodyDate(ds) { ui.bodyDate = ds.date; render(); window.scrollTo({ top: 0, behavior: SMOOTH() }); },
 
   start(ds) {
     if (data.draft && !confirm('入力途中のセッションを破棄して、新しく始めますか？')) return;
@@ -2102,7 +2109,7 @@ const actions = {
     if (ui.editSet && data.draft) { data.draft.entries[ui.editSet.i].input = ui.editSet.back; ui.editSet = null; save(); }
     ui.openIndex = Number(ds.i);
     render();
-    document.getElementById('ex-' + ds.i)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    document.getElementById('ex-' + ds.i)?.scrollIntoView({ block: 'start', behavior: SMOOTH() });
   },
 
   step(ds) {
@@ -2325,7 +2332,7 @@ const actions = {
     if (missing.length && !(ui.finishArmed > Date.now())) {
       ui.finishArmed = Date.now() + 5000;
       ui.openIndex = missing[0].i; ui.swapIndex = null; render();
-      document.getElementById('ex-' + missing[0].i)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      document.getElementById('ex-' + missing[0].i)?.scrollIntoView({ block: 'start', behavior: SMOOTH() });
       toast(`余力を選んでください（「このまま保存」でも可）`);
       setTimeout(() => { if (ui.screen === 'session') render(); }, 5100);
       return;
