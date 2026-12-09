@@ -52,7 +52,3 @@ home / session（記録中。下タブを隠す）/ history / detail / detailEdi
 ## 休憩タイマー
 
 `restMode` で切り替える。`ntfy` は通知アプリに予約送信し、`sendNtfy` / `cancelRestNtfy` を使う。`shortcut` は iOS ショートカットで時計のタイマーを起動する。
-
-## 未使用のまま残っている関数
-
-renderStrengthSummary, renderVolumeSummary, renderPlanSummary, renderBodySummary, targetText, rirText, setsText。消してよいかはユーザーに確認してから片付ける。
