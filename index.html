@@ -100,10 +100,10 @@
   .hero-items span { font-size: 12px; color: var(--sub); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 9px; }
   .go { min-height: 64px; font-family: var(--num); font-size: 24px; letter-spacing: .12em; border-radius: 16px; }
   .others { margin-top: 10px; }
-  .others summary { list-style: none; color: var(--sub); font-size: 14px; padding: 10px 2px; cursor: pointer; }
+  .others summary { list-style: none; color: var(--sub); font-size: 14px; padding: 0 2px; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .others summary::-webkit-details-marker { display: none; }
-  .others summary::after { content: ' ▾'; }
-  .others[open] summary::after { content: ' ▴'; }
+  .others summary::after { content: "\00a0▾"; }
+  .others[open] summary::after { content: "\00a0▴"; }
   .others .grid { margin-bottom: 6px; }
   .week { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; }
   .week-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
@@ -485,7 +485,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10r'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10s'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
