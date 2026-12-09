@@ -481,7 +481,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10h'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10i'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1409,7 +1409,20 @@ function syncTarget() {
   return { owner: data.settings.syncOwner || guessOwner(), repo: data.settings.syncRepo || 'liftlog-data', token: lsGet(GH.tokenKey) };
 }
 function syncStatus() { try { return JSON.parse(lsGet(GH.statusKey)) || null; } catch (e) { return null; } }
-function setSyncStatus(ok, msg) { lsSet(GH.statusKey, JSON.stringify({ ok, msg, at: new Date().toISOString() })); if (ui.screen === 'settings') render(); }
+// okAt：最後に同期できた時刻（失敗が続いているかの判定に使う）
+function setSyncStatus(ok, msg) {
+  const at = new Date().toISOString(), prev = syncStatus();
+  lsSet(GH.statusKey, JSON.stringify({ ok, msg, at, okAt: ok ? at : (prev?.okAt ?? (prev?.ok ? prev.at : null)) }));
+  if (ui.screen === 'settings') render();
+}
+// GitHub と 24 時間以上同期できていない（ジムで圏外の一時的な失敗では出さない）
+function syncStale() {
+  if (!syncTarget().token) return false;
+  const st = syncStatus();
+  if (!st || st.ok) return false;
+  const last = st.okAt ? new Date(st.okAt).getTime() : null;
+  return last === null || Date.now() - last > 24 * 3600 * 1000;
+}
 
 function hashText(str) { let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33 + str.charCodeAt(i)) | 0; return String(h) + ':' + str.length; }
 function toBase64Utf8(str) {
@@ -1556,6 +1569,7 @@ function renderHome() {
   if (data.sessions.length >= 3 && (days === null || days >= 7) && !syncTarget().token) {
     html += `<button class="warn block" data-action="nav" data-to="settings">バックアップ未保存 ›</button>`;
   }
+  if (syncStale()) html += `<button class="warn block" data-action="nav" data-to="settings" data-open="sync">⚠ GitHubと1日以上同期できていません ›</button>`;
   const last = sortedSessions()[0];
   if (last && last.date === today() && !data.draft) {
     html += `<button class="block ghost" data-action="reopenSession" data-id="${last.id}">＋ 今日の記録に追加（${esc(findTemplate(last.templateId).name)}）</button>`;
