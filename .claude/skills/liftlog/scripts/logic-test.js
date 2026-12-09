@@ -78,6 +78,8 @@ async function withData(sessions, fn) {
     check('e1rmChange null without 4 weeks of data', none === null, none);
     const j = await p.evaluate(() => [strengthJudge(-2).text, strengthJudge(-5).text, strengthJudge(-8).text]);
     check('strengthJudge thresholds', j.join() === '維持,やや低下,低下', j);
+    const e = await p.evaluate(() => [e1rm(100, 1), e1rm(100, 5), e1rm(100, 10), e1rm(100, 11), e1rm(0, 5)]);
+    check('e1rm: 1rep=weight, Epley ≤10, null >10', e[0] === 100 && Math.abs(e[1] - 116.667) < 0.01 && Math.abs(e[2] - 133.333) < 0.01 && e[3] === null && e[4] === null, e);
   });
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
   process.exit(failed ? 1 : 0);
