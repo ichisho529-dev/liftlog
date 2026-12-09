@@ -249,6 +249,7 @@
     background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.3); color: #8ff0c6; border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; font-size: 14px;
   }
   .progress.hold { background: #2e2a16; color: #e6d48a; }
+  .progress .sub-line { display: block; font-size: 12px; opacity: .8; margin-top: 2px; }
   /* 余力（RIR）の質問：未回答のときは枠で目立たせ、入力欄より上に出す */
   .rir-ask { border-radius: 12px; padding: 10px; margin-bottom: 12px; background: var(--card2); }
   .rir-ask.need { outline: 2px solid var(--accent); }
@@ -471,7 +472,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/9d'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10a'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -610,6 +611,36 @@ function lastRecordOf(exerciseId, item) {
     if (!fallback) fallback = rec;
   }
   return fallback;
+}
+
+/* 停滞の検出（経験則）
+   同じ回数範囲の直近3回で、いちばん重い重量が変わらず、その重量での合計回数も3回前より増えていなければ「停滞」とする。
+   ローテーションでは同じ種目が週1回ほどなので、3回 ≒ 3週間伸びていない状態。
+   減量中でも筋力の伸びは落ちにくい（筋量の伸びは落ちる。1日500kcalを超える不足は避ける：Murphy & Koehler 2022, doi:10.1111/sms.14075）。
+   なので停滞は「疲労や食事の不足が大きすぎる」合図として扱い、まず重さを1割ほど下げて積み直す・睡眠と食事を見直す、を提案する。
+   「何回で停滞とみなすか」「1割下げる」は研究で決まった数字ではない（経験則）。 */
+function sameRangeRecords(exerciseId, item, exceptSessionId) {
+  const out = [];
+  for (const s of sortedSessions()) {
+    if (s.id === exceptSessionId) continue;
+    const e = s.entries.find(e => e.exerciseId === exerciseId && e.sets.length);
+    if (!e) continue;
+    const it = findTemplate(s.templateId)?.items.find(x => x.exerciseId === exerciseId || x.exerciseId === e.swappedFrom);
+    if (item && !(it && it.repMin === item.repMin && it.repMax === item.repMax)) continue;
+    out.push(e);
+  }
+  return out;
+}
+function topOf(sets) {
+  const w = Math.max(...sets.map(x => x.w));
+  return { w, reps: sets.filter(x => x.w === w).reduce((a, x) => a + x.r, 0) };
+}
+function stallOf(exerciseId, item, exceptSessionId) {
+  const recs = sameRangeRecords(exerciseId, item, exceptSessionId).slice(0, 3);
+  if (recs.length < 3) return null;
+  const [a, b, c] = recs.map(e => topOf(e.sets)); // a が最新
+  if (!(a.w === b.w && b.w === c.w && a.reps <= c.reps)) return null;
+  return { w: a.w, n: 3 };
 }
 
 // 関節の痛み：その種目の直近の記録から、続けて痛みがあった回数を数える
@@ -1642,6 +1673,13 @@ function renderSession() {
         }
       } else if (reachedTop(prev, target) && prev.rir === 0 && isHeavy(target)) {
         html += `<div class="progress hold"><span>＝ 前回限界 → 同じ重量で</span></div>`;
+      } else if (!e.sets.length) {
+        const st = stallOf(e.exerciseId, target, d.id);
+        if (st) {
+          const down = Math.max(0, Math.round(st.w * 0.9 / ex.step) * ex.step);
+          html += `<div class="progress hold"><span>＝ ${fmtW(st.w)}kgで3回伸びていない<span class="sub-line">1割下げて積み直す候補。睡眠と食事も確認</span></span>
+            ${num(e.input.w) > down ? `<button class="chip" data-action="stallReset" data-i="${i}" data-w="${round2(down)}">${fmtW(round2(down))}kg</button>` : ''}</div>`;
+        }
       }
       // ウォームアップの目安（最初の重い種目・本番の1セット目を記録する前だけ）。押すとそのまま記録
       if (!e.sets.length && i === firstHeavyIndex(t)) html += `<div class="warm-plan" id="warm-${i}">${warmPlanHtml(i, e)}</div>`;
@@ -2018,6 +2056,16 @@ const actions = {
   openNote(ds) {
     ui.noteOpen = Number(ds.i); render();
     document.querySelector(`textarea[data-field="exNote"][data-i="${ds.i}"]`)?.focus();
+  },
+
+  // 停滞したときに、今日だけ重さを1割下げる（メニューは変えない）。回数は範囲の上の方から積み直す
+  stallReset(ds) {
+    const e = data.draft.entries[ds.i];
+    const item = findTemplate(data.draft.templateId).items[ds.i];
+    e.input = { w: Number(ds.w), r: item ? item.repMax : e.input.r };
+    delete e.autoUp;
+    save(); render();
+    toast(`今日は ${fmtW(Number(ds.w))}kg から`);
   },
 
   // 自動で上げた重さを前回の値に戻す（体調が悪い日など）
