@@ -170,7 +170,7 @@
   .wrap-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .wrap-row button { flex: none; min-height: 40px; padding: 0 12px; }
   .plan-head { font-size: 17px; font-weight: 700; }
-  .hint-link { margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; color: var(--sub); }
+  .set-link.hint-link { margin-top: 12px; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; color: var(--sub); background: var(--card); padding: 0 14px; }
   .next-up { font-size: 15px; line-height: 1.6; } .next-up div { margin-top: 4px; }
   .keep-row { display: grid; grid-template-columns: 1fr auto 4.5em; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
   .pace.badge { margin: 0; padding: 2px 10px; font-size: 13px; }
@@ -482,7 +482,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10n'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10o'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -999,7 +999,8 @@ function strengthJudge(ch) {
 }
 
 // 折れ線グラフ（SVG）。外部ライブラリなし
-function sparkline(series) {
+// opt.low：小さい方が良い値（ウエストなど）。一番良い点を黄緑にし、軸の真ん中にその値を出す
+function sparkline(series, opt = {}) {
   if (series.length < 2) return `<div class="sub">記録が2回以上になるとグラフが出ます</div>`;
   const W = 320, H = 120, P = 8;
   const vs = series.map(p => p.v);
@@ -1008,12 +1009,12 @@ function sparkline(series) {
   const x = i => P + i * (W - 2 * P) / (series.length - 1);
   const y = v => H - P - (v - lo) * (H - 2 * P) / (hi - lo);
   const pts = series.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-  const best = Math.max(...vs);
+  const best = opt.low ? Math.min(...vs) : Math.max(...vs);
   const dots = series.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${p.v === best ? 5 : 3}" fill="${p.v === best ? 'var(--accent)' : 'var(--text)'}"/>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" class="graph" role="img">
       <polyline points="${pts}" fill="none" stroke="var(--sub)" stroke-width="2"/>${dots}
     </svg>
-    <div class="graph-axis"><span>${fmtDate(series[0].date)}</span><span>最高 ${best.toFixed(1)}kg</span><span>${fmtDate(series[series.length - 1].date)}</span></div>`;
+    <div class="graph-axis"><span>${fmtDate(series[0].date)}</span><span>${opt.low ? '最小' : '最高'} ${best.toFixed(1)}${opt.unit || 'kg'}</span><span>${fmtDate(series[series.length - 1].date)}</span></div>`;
 }
 
 function renderStrength() {
@@ -2040,6 +2041,7 @@ function renderWaist() {
       <div class="sub tiny" style="margin-top:8px">週1回。体重より脂肪の減り方がわかります</div>
     </div>${whtrCard(v)}`;
   if (!ws.length) return html;
+  if (ws.length >= 2) html += `<h2>推移</h2><div class="card">${sparkline(ws.slice(0, 26).reverse().map(b => ({ date: b.date, v: b.waist })), { low: true, unit: 'cm' })}</div>`;
   html += `<h2>最近</h2><div class="card list">`;
   ws.slice(0, 12).forEach(b => {
     const base = ws.find(x => daysBetween(x.date, b.date) >= 28);
