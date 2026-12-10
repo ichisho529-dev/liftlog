@@ -104,6 +104,15 @@ async function withData(sessions, fn) {
     const e = await p.evaluate(() => [e1rm(100, 1), e1rm(100, 5), e1rm(100, 10), e1rm(100, 11), e1rm(0, 5)]);
     check('e1rm: 1rep=weight, Epley ≤10, null >10', e[0] === 100 && Math.abs(e[1] - 116.667) < 0.01 && Math.abs(e[2] - 133.333) < 0.01 && e[3] === null && e[4] === null, e);
   });
+  // 部位の内訳：初期メニューでは肩の後ろだけが「補助だけ」、他はカバー。ハムはスクワットで数えない
+  await withData([], async p => {
+    const c = await p.evaluate(() => {
+      const cov = subpartCoverage();
+      const noHam = subpartCoverage([{ items: [{ exerciseId: 'squat', sets: 3 }] }]).find(x => x.sub === 'ハム');
+      return { gaps: cov.filter(x => x.state !== 'ok').map(x => x.part + x.sub + ':' + x.state), noHam: noHam.state };
+    });
+    check('subpart coverage: only rear delt is assist-only', c.gaps.join() === '肩後ろ:assist' && c.noHam === 'none', c);
+  });
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
   process.exit(failed ? 1 : 0);
 })();

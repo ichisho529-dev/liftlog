@@ -496,7 +496,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10ah'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10ai'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1102,6 +1102,40 @@ const MUSCLE_MAP = {
 
 function musclesOf(id) { return MUSCLE_MAP[id] || findExercise(id).muscles || {}; }
 
+/* 部位の内訳（裏で数える）：画面の部位はそのまま。メニューが内訳を全部カバーしているかだけ確かめ、抜けがあれば知らせる
+   - main = その内訳を主に鍛える種目、assist = 補助的に使う種目
+   - 研究で確かめたもの：スクワットはお尻・内ももが大きくなり、ハムは大きくならない（Kubo 2019）／インクラインは胸の上部に効きやすい（Chaves 2020）
+   - それ以外の割り当ては一般的な解剖学の理解による（経験則） */
+const SUBPARTS = {
+  胸:        { 上部: { main: ['incline_db'], assist: ['bench'] },
+               '中・下部': { main: ['bench'], assist: ['incline_db'] } },
+  肩:        { 前: { main: ['ohp'], assist: ['bench', 'incline_db'] },
+               横: { main: ['side_raise'], assist: ['ohp'] },
+               後ろ: { main: [], assist: ['cs_row', 'latpull', 'pullup'] } },
+  '尻・ハム': { お尻: { main: ['squat', 'bulgarian', 'deadlift', 'rdl'], assist: ['leg_press'] },
+               ハム: { main: ['rdl', 'leg_curl'], assist: ['deadlift'] } },
+};
+// 通常メニュー（1周）で、内訳ごとに主に鍛えるセット・補助のセットを数える。state: ok / assist（補助だけ）/ none
+function subpartCoverage(templates = mainTemplates()) {
+  const out = [];
+  for (const [part, subs] of Object.entries(SUBPARTS)) for (const [sub, def] of Object.entries(subs)) {
+    let main = 0, assist = 0; const names = new Set();
+    for (const t of templates) for (const it of t.items) {
+      if (def.main.includes(it.exerciseId)) main += it.sets;
+      else if (def.assist.includes(it.exerciseId)) { assist += it.sets; names.add(findExercise(it.exerciseId).name); }
+    }
+    out.push({ part, sub, main, assist, names: [...names], state: main ? 'ok' : assist ? 'assist' : 'none' });
+  }
+  return out;
+}
+function subpartGapsHtml() {
+  const gaps = subpartCoverage().filter(c => c.state !== 'ok');
+  if (!gaps.length) return '';
+  return `<div class="hint" style="margin-top:10px">内訳の抜け：${gaps.map(c => c.state === 'assist'
+    ? `${esc(c.part)}の${esc(c.sub)}は補助だけ（${c.names.map(esc).join('・')}）`
+    : `${esc(c.part)}の${esc(c.sub)}を鍛える種目がない`).join('／')}</div>`;
+}
+
 /* 部位別メニュー：通常メニュー（ローテーション1周＝週4回）の部位 × 日のセット数
    - 直接鍛える種目は1セット、補助的に使う種目は0.5セット（今週のセット数と同じ数え方）
    - 目安の線：週10セット以上で筋肥大が大きい（Schoenfeld 2017, メタ分析）。減量中の維持ならこれより少なくてもよい */
@@ -1163,7 +1197,7 @@ function renderMuscles() {
       `<div>${esc(x.day)}　${esc(x.name)}　${x.sets}セット${x.k < 1 ? `<span class="sub">（補助 ×${x.k} = ${f(x.sets * x.k)}）</span>` : ''}</div>`).join('') : '<div class="sub">この部位を使う種目がありません</div>'}</div>`;
   }
   html += `</div>
-    <div class="lead" style="margin-top:10px">週の数字が緑＝週${VOLUME_REF}セット以上（筋肥大の目安・Schoenfeld 2017）。補助で使う部位は0.5で計算</div>`;
+    <div class="lead" style="margin-top:10px">週の数字が緑＝週${VOLUME_REF}セット以上（筋肥大の目安・Schoenfeld 2017）。補助で使う部位は0.5で計算</div>${subpartGapsHtml()}`;
   return html;
 }
 
@@ -1195,6 +1229,8 @@ const REFS = [
     ['筋力の判定：−4%までは維持、−8%より下は低下', '1RMを測り直したときのぶれは中央値4.2%。2回の差のぶれから、8割の確からしさで本当の低下と言える線を計算', 'Grgic 2020', '10.1186/s40798-020-00260-z'],
     ['推定1RM：Epley式、10回以下のセットだけ使う', '5回前後のセットから最もよく推定でき、10回を超えると推定がずれる', 'Reynolds 2006', '10.1519/R-15304.1'],
     ['ウォームアップ：本番の40%×6回 → 80%×本番の回数', '本番の40%→80%で6回ずつがベンチで最も良く、軽い重さだけでは足りない', 'Ribeiro 2020', '10.3390/ijerph17186882'],
+    ['部位の内訳：スクワットはお尻に数え、ハムには数えない', 'スクワット10週でお尻と内ももは大きくなったが、ハムと大腿直筋は変わらなかった', 'Kubo 2019', '10.1007/s00421-019-04181-y'],
+    ['部位の内訳：インクラインは胸の上部', '同じセット数で、インクラインは胸の上部（鎖骨の下）の厚みが最も増えた（未経験者・3か所中1か所）', 'Chaves 2020', '10.70252/FDNB1158'],
     ['シーテッドレッグカール', '座って行う方がうつ伏せより筋肥大が大きい', 'Maeo 2021', '10.1249/MSS.0000000000002523'],
     ['オーバーヘッドエクステンション', '腕を頭上にした方が三頭筋の筋肥大が大きい', 'Maeo 2023', '10.1080/17461391.2022.2100279'],
   ]},
@@ -1225,6 +1261,7 @@ const RULES_OF_THUMB = [
   '余力の目標の幅（重い種目2〜3回・補助1〜2回）と「重い種目＝8回以下」の境目は慣習',
   '初めてのバーベル種目はバーの重さから始める（安全のための慣習）',
   'どの種目がどの部位を補助で使うか（0.5と数える部位）の割り当ては一般的な解剖学の理解による',
+  '部位の内訳（胸の上部・肩の前横後ろ・お尻/ハム）にどの種目を割り当てるかも同じ（スクワット→お尻・インクライン→胸の上部だけは研究あり）',
   '入力の確認：自己ベストの1.5倍以上かつ10kg以上重いと聞き直す（打ち間違い防止の設計）',
   '同期の警告24時間、過去の記録5回・体重21件・グラフ26回/8週の表示件数は画面の設計上の選択',
   'ボタンの大きさ：連打は約10mm（Parhi 2006、PubMed外）',
@@ -1254,6 +1291,7 @@ function renderMenu() {
       <div class="t">${esc(t.name)}</div>
       <div class="sub">${t.items.map(it => esc(findExercise(it.exerciseId).name)).join(' / ')}</div></button>`;
   }
+  html += subpartGapsHtml();
   html += `<div style="height:12px"></div><button class="block" data-action="openNewEx" data-back="menu">新しい種目を作る</button>`;
   if (data.customTemplates) html += `<div style="height:8px"></div><button class="danger block" data-action="resetMenu">初期メニューに戻す</button>`;
   return html;
