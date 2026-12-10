@@ -179,6 +179,11 @@ async function withData(sessions, fn) {
       r.two.includes('>3回で達成<') && !r.two.includes('goal') && r.three.includes('>達成<') && r.three.includes('goal') && r.four.includes('>満点<'), r);
     check('history week counts days, not sessions', r.hist.includes('1/4回'), r.hist.slice(0, 400));
   });
+  // 食事の目安：たんぱく質は減量中なので体重×2.0〜2.4g（5g単位）。70kg なら 140〜170g
+  await withData([], async p => {
+    const html = await p.evaluate(() => { data.body = [{ date: today(), weight: 70 }]; const h = nutritionCard(); data.body = []; return h; });
+    check('protein target: body weight × 2.0–2.4 g', html.includes('140〜170g'), html.slice(0, 300));
+  });
   // 部位の内訳：初期メニューでは肩の後ろだけが「補助だけ」、他はカバー。ハムはスクワットで数えない
   await withData([], async p => {
     const c = await p.evaluate(() => {
