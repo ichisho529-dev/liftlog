@@ -373,6 +373,8 @@
   .set-row .v, .set-link .v { color: var(--sub); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
   .set-row .v.ok { color: var(--ok); } .set-row .v.ng { color: var(--hot); } .set-row .v.due { color: var(--accent); }
   .set-body { padding: 4px 0 16px; }
+  .plan-set { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; font-size: 15px; }
+  .plan-set .hint { color: var(--sub); font-size: 12px; }
   .plate-chip { min-width: 52px; justify-content: center; }
   .d-sets { font-family: var(--num); font-size: 18px; }
   .d-sets .sub, .d-sets .down { font-family: system-ui, sans-serif; font-size: 13px; }
@@ -441,7 +443,8 @@ const DEFAULT_EXERCISES = [
      幅の数字そのものは慣習。人は余力を約1回少なめに見積もる（Halperin 2022, doi:10.1007/s40279-021-01559-x）ので、
      「あと2回」と感じたところで止めれば実際は2〜3回残っていることが多い
    - ここは初期メニュー。設定の「メニュー編集」で変えると data.customTemplates に保存され、そちらが使われる
-   - startW: 記録が無いときの最初の重量 */
+   - startW: 記録が無いときの最初の重量（0＝自重の種目）。書いていなければ、バーベル種目はバーの重さ、ほかは0から
+     （自分の重量はコードに書かない。このファイルは公開されるため。記録が1回あれば前回の値から始まる） */
 const DEFAULT_TEMPLATES = [
   { id: 'u1', kind: 'main', name: 'U1 ベンチ', items: [
     { exerciseId: 'bench',      sets: 3, repMin: 4,  repMax: 6 },
@@ -496,7 +499,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10am'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10an'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -509,6 +512,7 @@ function createInitialData() {
 }
 
 // restMode: 'ntfy'（通知アプリに予約送信）| 'shortcut'（時計タイマー）| 'off'
+// plan: { start, goal, goalText }（減量プラン。個人の情報なのでコードには書かず、設定画面で入れたものをここに持つ。無ければ未設定）
 function defaultSettings() {
   return { restMode: 'ntfy', ntfyTopic: '', shortcutName: 'LiftLog Timer', barW: 20, plates: [20, 15, 10, 5, 2.5, 1.25] };
 }
@@ -1381,43 +1385,67 @@ function checkSet(exerciseId, w, r, exceptSessionId) {
   return true;
 }
 
-/* 目標日までのプラン（2026-12-06 改訂：ゴールを「腹筋が見える」に変更）。計画を変えるときはこの表だけ書き換える
+/* 減量プラン：開始日から目標日まで、毎週決まった割合で体重を減らす
+   - 開始日・目標日・目標のひとことは個人の情報なので、コードには書かない（このファイルは公開される）。
+     設定画面で入れると data.settings.plan = { start, goal, goalText } に入り、この端末と同期先の非公開リポジトリにだけ保存される
+   - 開始日を入れていなければ、最初の記録（トレーニングか体の記録）の日。
+     目標日を入れていなければ開始から26週間後を仮に使い、プラン画面とホームに「目標日を設定」と出す
+   - 開始体重：最初の7日間の体重の平均。その週に記録が無ければ開始日以降で最初の体重（無ければ最後の体重、1つも無ければ仮に70kg）
    - pace: 1週間に減らす体重の割合（%）。週ごとの目標体重はこれを積み重ねて計算する
    - 最後まで週0.5%：1日の不足は約400kcal。約500kcal以上の不足は筋肉の増加を妨げる（Murphy 2022）ので、その手前に収める
-   - 腹筋が見え始める体脂肪率は男性で約10〜12%と言われる（研究で確かめられた値ではない）。数字より月1の写真で判断する
+   - 最後の8週間を「仕上げ」に分ける（全体が16週間に満たなければ分けない）。8週間は区切りの目安で、研究の数字ではない
+   - 腹筋が見え始める体脂肪率に、研究で確かめられた値は無い（よく言われる数字は経験則）。数字より月1の写真で判断する
    - 休み期間は分けない（どんな週でも習慣を続ける方針） */
-const PLAN = {
-  start: '2030-01-04', goal: '2030-07-01',
-  startWeight: 70.0,                 // 最初の7日間に体重の記録があれば、その平均を使う
-  goalText: '腹筋が見える',
-  phases: [
-    { name: '慣らし', from: '2030-01-04', to: '2030-01-06', pace: 0.5, color: '#2b3a55',
-      note: 'アプリを作る前から慣らしは済ませているので、ここまでで終了' },
-    { name: '本番', from: '2030-01-07', to: '2030-05-06', pace: 0.5, color: '#1f3d2c',
-      note: '4日ローテを週4回。重量か回数を少しずつ伸ばす。どんな週でも最低ライン1回は行く' },
-    { name: '仕上げ', from: '2030-05-07', to: '2030-07-01', pace: 0.5, color: '#1f3540',
-      note: '同じ内容を続ける。月1の写真で腹筋が見えたら続けるか判断。目標日のあと1〜2週間かけて維持カロリーへ' },
-  ],
-};
+const PLAN_RULE = { pace: 0.5, defaultWeeks: 26, finishDays: 56, fallbackWeight: 70 };
 
 function parseIso(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); }
 function addDays(iso, n) { const d = parseIso(iso); d.setDate(d.getDate() + n); return isoDate(d); }
 function daysBetween(a, b) { return Math.round((parseIso(b) - parseIso(a)) / 86400000); }
 function mondayOf(iso) { const d = parseIso(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDate(d); }
-function phaseOf(iso) { return PLAN.phases.find(p => p.from <= iso && iso <= p.to) || null; }
+function fmtMD(iso) { return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`; }
+
+// 最初の記録の日（トレーニングか体の記録。1つも無ければ null）
+function firstRecordDate() {
+  let first = null;
+  for (const x of data.sessions) if (!first || x.date < first) first = x.date;
+  for (const b of data.body) if (!first || b.date < first) first = b.date;
+  return first;
+}
+
+// いまのプラン。設定・最初の記録の日・今日の日付が変わらない間は、同じものを使い回す
+let planCache = null;
+function plan() {
+  const s = data.settings.plan || {}, first = firstRecordDate(), t = today();
+  const key = [s.start, s.goal, s.goalText, first, t].join('|');
+  if (planCache?.key === key) return planCache;
+  const start = s.start || first || t;
+  const isSet = !!s.goal && s.goal > start;
+  const goal = isSet ? s.goal : addDays(start, PLAN_RULE.defaultWeeks * 7);
+  const main = { name: '本番', from: start, pace: PLAN_RULE.pace, color: '#1f3d2c',
+    note: '4日ローテを週4回。重量か回数を少しずつ伸ばす。どんな週でも最低ライン1回は行く' };
+  const phases = daysBetween(start, goal) >= PLAN_RULE.finishDays * 2
+    ? [{ ...main, to: addDays(goal, -PLAN_RULE.finishDays) },
+       { name: '仕上げ', from: addDays(goal, -PLAN_RULE.finishDays + 1), to: goal, pace: PLAN_RULE.pace, color: '#1f3540',
+         note: '同じ内容を続ける。月1の写真で腹筋が見えたら続けるか判断。目標日のあと1〜2週間かけて維持カロリーへ' }]
+    : [{ ...main, to: goal }];
+  return planCache = { key, start, goal, isSet, goalText: s.goalText || '', phases };
+}
+function phaseOf(iso) { return plan().phases.find(p => p.from <= iso && iso <= p.to) || null; }
 
 function planStartWeight() {
-  const end = addDays(PLAN.start, 6);
-  const ws = data.body.filter(b => b.date >= PLAN.start && b.date <= end).map(b => b.weight).filter(w => w != null);
-  return ws.length ? ws.reduce((a, w) => a + w, 0) / ws.length : PLAN.startWeight;
+  const { start } = plan(), end = addDays(start, 6);
+  const ws = data.body.filter(b => b.date >= start && b.date <= end).map(b => b.weight).filter(w => w != null);
+  if (ws.length) return ws.reduce((a, w) => a + w, 0) / ws.length;
+  const withW = data.body.filter(b => b.weight != null).sort((a, b) => a.date.localeCompare(b.date));
+  return (withW.find(b => b.date >= start) || withW[withW.length - 1])?.weight ?? PLAN_RULE.fallbackWeight;
 }
 
 // 週（月曜日の日付）ごとの目標体重。開始週は開始体重、以降は各週の期間のペースで減らす
 function planWeeks() {
-  const weeks = [];
+  const weeks = [], { start, goal, phases } = plan();
   let w = planStartWeight();
-  for (let mon = mondayOf(PLAN.start); mon <= PLAN.goal; mon = addDays(mon, 7)) {
-    if (weeks.length) w *= 1 - (phaseOf(mon) || PLAN.phases[PLAN.phases.length - 1]).pace / 100;
+  for (let mon = mondayOf(start); mon <= goal; mon = addDays(mon, 7)) {
+    if (weeks.length) w *= 1 - (phaseOf(mon) || phases[phases.length - 1]).pace / 100;
     weeks.push({ mon, target: w });
   }
   return weeks;
@@ -1441,7 +1469,7 @@ function weekAvgFrom(mon, minDays = 1) {
    → 体重70kgなら1000歩で約20kcal。150kcalは約7600歩（500歩単位で7500歩） */
 const WALK = { met: 3.0, sitMet: 1.3, spm: 100 };
 function stepsFor(kcal, weight) {
-  const w = weight || PLAN.startWeight;
+  const w = weight || planStartWeight();
   const perMin = (WALK.met - WALK.sitMet) * w / 60;
   return Math.round(kcal / perMin * WALK.spm / 500) * 500; // 500歩単位
 }
@@ -1461,7 +1489,7 @@ function paceStatus() {
   const last2 = weekChange(addDays(thisMon, -14));       // 先々週（確定）
   const ph = phaseOf(today());
   const goal = ph ? ph.pace : null;
-  const settled = daysBetween(PLAN.start, addDays(thisMon, -7)) >= PACE.settle;
+  const settled = daysBetween(plan().start, addDays(thisMon, -7)) >= PACE.settle;
   let judge = null;
   if (last1 === null) judge = null;
   else if (last1 > -PACE.slow && last2 !== null && last2 > -PACE.slow)
@@ -1503,7 +1531,7 @@ function goalForecast(trend, goalW, goalDate) {
 function goalForecastCard() {
   const weeks = planWeeks();
   const goalW = weeks[weeks.length - 1].target;
-  const f = goalForecast(weightTrend(28), goalW, PLAN.goal);
+  const f = goalForecast(weightTrend(28), goalW, plan().goal);
   const head = `<h2>ゴールの見込み <span class="sub tiny">計画の最終週 ${goalW.toFixed(1)}kg</span></h2>`;
   const ab = lastAbsCheck();
   const absLine = ab ? `<div class="sub tiny">前回の写真（${fmtDate(ab.date)}）：腹筋は「${ABS_LABELS[ab.abs]}」</div>` : '';
@@ -1514,24 +1542,25 @@ function goalForecastCard() {
   else if (f.state === 'ontime') msg = `今の速さなら ${fmtDate(f.eta)} ごろに届く見込み。このまま続けます。`;
   else {
     msg = f.state === 'late' ? `今の速さだと ${fmtDate(f.eta)} ごろ。` : '7日平均の線がほぼ平らです。';
-    msg += `目標日に間に合わせるには週${f.needPct.toFixed(2)}%。`;
+    msg += `${fmtMD(plan().goal)}に間に合わせるには週${f.needPct.toFixed(2)}%。`;
     msg += f.needPct > 1 ? '週1%を超えると筋肉が落ちやすいので、ゴールの日か体重を見直す候補です。' : `下の調整ルール（1日150kcal減らすか${stepsText()}）で上げます。`;
   }
   // 始めは筋肉や肝臓の糖（グリコーゲン）が使われ、その3〜4倍の水と一緒に抜けるので速く見える（Kreitzman 1992, doi:10.1093/ajcn/56.1.292S）
-  const early = today() < addDays(PLAN.start, PACE.settle) ? '<div class="sub tiny">始めて2週間は、体の糖と一緒に水分が抜けて速く見えやすいので参考程度に。</div>' : '';
+  const early = today() < addDays(plan().start, PACE.settle) ? '<div class="sub tiny">始めて2週間は、体の糖と一緒に水分が抜けて速く見えやすいので参考程度に。</div>' : '';
   return head + `<div class="card">${absLine}<div class="keep-row"><span>今の速さ</span><span class="pace badge ${badge[0]}">${badge[1]}</span><b>週${f.weekPct.toFixed(2)}%</b></div>
     <div class="sub" style="margin-top:6px">${msg}</div>${early}</div>`;
 }
 
 function renderPlan() {
-  if (!ui.planMonth) ui.planMonth = (today() < PLAN.start ? PLAN.start : today() > PLAN.goal ? PLAN.goal : today()).slice(0, 7);
+  const P = plan();
+  if (!ui.planMonth) ui.planMonth = (today() < P.start ? P.start : today() > P.goal ? P.goal : today()).slice(0, 7);
   const [y, m] = ui.planMonth.split('-').map(Number);
   const first = `${ui.planMonth}-01`;
   const lastDay = new Date(y, m, 0).getDate();
   const trained = trainedDates();
   const measured = new Set(data.body.filter(b => b.bodyFat != null).map(b => b.date));
   const t = today();
-  const canPrev = ui.planMonth > PLAN.start.slice(0, 7), canNext = ui.planMonth < PLAN.goal.slice(0, 7);
+  const canPrev = ui.planMonth > P.start.slice(0, 7), canNext = ui.planMonth < P.goal.slice(0, 7);
 
   let cells = '';
   const lead = (parseIso(first).getDay() + 6) % 7; // 月曜始まり
@@ -1541,17 +1570,18 @@ function renderPlan() {
     const ph = phaseOf(iso);
     const cls = ['cal-d', iso === t ? 'today' : '', d <= 7 ? 'measure' : ''].join(' ');
     cells += `<div class="${cls}" style="${ph ? `background:${ph.color}` : ''}">
-      <span>${d}</span>${trained.has(iso) ? '<i class="tr"></i>' : ''}${measured.has(iso) ? '<i class="ms">体</i>' : ''}${iso === PLAN.goal ? '<i class="gl">★</i>' : ''}
+      <span>${d}</span>${trained.has(iso) ? '<i class="tr"></i>' : ''}${measured.has(iso) ? '<i class="ms">体</i>' : ''}${iso === P.goal ? '<i class="gl">★</i>' : ''}
     </div>`;
   }
 
   let html = subHead('home', `プラン`) + `
-    <div class="lead">${fmtDate(PLAN.goal)} · ${esc(PLAN.goalText)}</div>
+    <div class="lead">${P.isSet ? `${fmtDate(P.goal)}${P.goalText ? ` · ${esc(P.goalText)}` : ''}` : `目標日はまだ入っていません（仮に${fmtDate(P.goal)}で計算）`}</div>
+    ${P.isSet ? '' : '<button class="set-link hint-link" data-action="nav" data-to="settings" data-open="plan"><span>目標日と目標を入れる（この端末と非公開の同期先にだけ保存）</span><span class="v">›</span></button>'}
     ${planNowCard()}
     ${goalForecastCard()}
     <div class="card">${planChart()}</div>
     ${nutritionCard()}
-    <div class="phases">${PLAN.phases.map(p => {
+    <div class="phases">${P.phases.map(p => {
       const now = p.from <= t && t <= p.to;
       return `<div class="phase-row ${now ? 'now' : ''}" style="--c:${p.color}"><b>${esc(p.name)}</b><span>${fmtDate(p.from).replace(/\(.\)/, '')}–${fmtDate(p.to).replace(/\(.\)/, '')}</span><span>週−${p.pace}%</span></div>`;
     }).join('')}</div>
@@ -1565,7 +1595,7 @@ function renderPlan() {
       <div class="cal-legend"><span><i class="tr"></i>トレーニング</span><span><u>1〜7日</u> 体組成を測る週</span><span><i class="ms">体</i>体脂肪あり</span><span>★ ゴール</span></div>
     </div>
     <details class="others"><summary>調整ルール</summary><div class="sub tiny" style="line-height:1.7">
-      週平均の減りが2週続けて週0.25%未満 → 1日150kcal減らすか${stepsText()}（同じくらいのカロリー）。週1%超 → 150kcal増やす（始めて2週間は水分で減りやすいので判定しない）。体組成は毎月1〜7日にジムで、トレーニング後に1回。
+      週平均の減りが2週続けて週0.25%未満 → 1日150kcal減らすか${stepsText()}（同じくらいのカロリー）。週1%超 → 150kcal増やす（始めて2週間は水分で減りやすいので判定しない）。体組成は毎月1〜7日にジムの体組成計で、トレーニング後に1回。
     </div></details>`;
   return html;
 }
@@ -1848,7 +1878,7 @@ function lastAbsCheck() { return sortedBody().find(b => b.abs != null) || null; 
 function photoCard() {
   const t = today(), last = lastAbsCheck();
   if (last && last.date.slice(0, 7) === t.slice(0, 7)) return '';
-  if (t < PLAN.start || t > PLAN.goal) return '';
+  if (t < plan().start || t > plan().goal) return '';
   return `<div class="card photo-card"><div class="q">📷 今月の写真<span class="sub">腹筋の確認</span></div>
     <div class="sub tiny">朝・トイレの後・同じ場所と明かりで、正面と横を撮る。撮ったら見え方を選ぶ（写真は写真アプリに残す）。${last ? `前回 ${fmtDate(last.date)}：${ABS_LABELS[last.abs]}` : ''}</div>
     <div class="row">${ABS_LABELS.map((l, v) => `<button data-action="setAbs" data-v="${v}">${l}</button>`).join('')}</div></div>`;
@@ -1920,14 +1950,14 @@ function renderPlanTile() {
   const wk = planWeeks().find(x => x.mon === mondayOf(t));
   const pc = paceStatus();
   const label = { good: '順調', slow: '減り遅め', fast: '減りすぎ', '': '様子見' };
-  const left = Math.max(0, daysBetween(t, PLAN.goal));
+  const P = plan(), left = Math.max(0, daysBetween(t, P.goal));
   const avg = weekWeightAvg(0).avg ?? weekWeightAvg(1).avg;
   // マイナス＝目標より軽い（先に進んでいる）。数字だけだと向きがわかりにくいので言葉を添える
   const diff = wk && avg !== null ? avg - wk.target : null;
   const diffText = diff === null ? (wk ? `今週 ${wk.target.toFixed(1)}kg` : '')
     : Math.abs(diff) < 0.05 ? '目標どおり' : diff < 0 ? `${Math.abs(diff).toFixed(1)}kg先行` : `目標まで${diff.toFixed(1)}kg`;
   return `<button class="tile" data-action="nav" data-to="plan">
-    <span class="t-label">目標差 <i>${Number(PLAN.goal.slice(5, 7))}/${Number(PLAN.goal.slice(8))}まで${left}日</i></span>
+    <span class="t-label">目標差 <i>${P.isSet ? `${fmtMD(P.goal)}まで${left}日` : '目標日を設定'}</i></span>
     <span class="t-val">${diff === null ? '—' : fmtSigned(diff, 1, '')}<small>kg</small></span>
     <span class="t-sub ${pc.judge ? (pc.judge.cls === 'good' ? 'ok' : pc.judge.cls ? 'ng' : '') : ''}">${[diffText, pc.judge ? label[pc.judge.cls] : ''].filter(Boolean).join(' · ')}</span></button>`;
 }
@@ -2349,8 +2379,8 @@ function renderWaist() {
 /* 設定：iOS の「設定」アプリと同じく、項目名と今の値だけの一覧にする。タップで開いて中身を出す
    （開いている項目は ui.setOpen に覚えて、再描画で閉じないようにする） */
 // 日付ボタン：見た目は「12/9(水)」、押すと iPhone の日付選択が出る（中に透明な日付入力を重ねる）
-function datePill(attrs, value) {
-  return `<label class="date-pill"><span>${fmtDate(value)}</span><input type="date" ${attrs} value="${value}"></label>`;
+function datePill(attrs, value, label) {
+  return `<label class="date-pill"><span>${label ?? fmtDate(value)}</span><input type="date" ${attrs} value="${value}"></label>`;
 }
 
 function setRow(key, label, value, body, cls = '') {
@@ -2363,6 +2393,7 @@ function renderSettings() {
   const sm = syncSummary();
   const modeName = { ntfy: 'ntfy', shortcut: '時計', off: 'オフ' }[data.settings.restMode];
   const plates = [...data.settings.plates].sort((a, b) => b - a);
+  const P = plan(), ps = data.settings.plan || {};
   return `<header class="top"><h1 class="s-title">設定</h1><span class="top-date">版 ${APP_VERSION}</span></header>
     <div class="card list">
     ${setRow('sync', '自動同期', sm.text, renderSyncBody(), sm.cls)}
@@ -2386,6 +2417,11 @@ function renderSettings() {
       <div class="chips">${PLATE_CHOICES.map(p => `<button class="chip plate-chip ${data.settings.plates.includes(p) ? 'primary' : ''}" data-action="togglePlate" data-p="${p}">${fmtW(p)}</button>`).join('')}</div>`)}
     ${setRow('height', '身長', data.settings.height ? `${data.settings.height}cm` : '未', `
       <div class="stepper"><label>身長 cm <span class="hint">ウエスト身長比に使う</span></label><input id="heightCm" class="field" inputmode="decimal" value="${data.settings.height ?? ''}" placeholder="—"></div>`)}
+    ${setRow('plan', 'プラン', P.isSet ? `${fmtMD(P.start)}〜${fmtMD(P.goal)}` : '未', `
+      <div class="plan-set"><span>開始日<span class="hint">空なら最初の記録の日</span></span>${datePill('id="planStart"', ps.start || '', ps.start ? undefined : `${fmtDate(P.start)} 自動`)}</div>
+      <div class="plan-set"><span>目標日</span>${datePill('id="planGoal"', ps.goal || '', ps.goal ? undefined : '未設定')}</div>
+      <div class="stepper" style="margin-top:10px"><label>目標のひとこと <span class="hint">プラン画面の見出し</span></label><input id="planGoalText" class="field" maxlength="40" value="${esc(ps.goalText || '')}" placeholder="例：腹筋が見える"></div>
+      <div class="sub tiny">ここに入れた内容は、この iPhone と同期先の非公開リポジトリにだけ保存されます（公開しているアプリのコードには入りません）。</div>`)}
     <button class="set-link" data-action="nav" data-to="menu"><span>メニュー編集</span><span class="v">${data.customTemplates ? '編集済み' : ''} ›</span></button>
     <button class="set-link" data-action="nav" data-to="refs"><span>根拠（参考文献）</span><span class="v">›</span></button>
     </div>`;
@@ -3091,6 +3127,15 @@ document.addEventListener('change', ev => {
     data.settings.height = v >= 100 && v <= 250 ? v : null;
     if (ev.target.value.trim() && !data.settings.height) toast('身長を確認してください');
     save(); render();
+  }
+  // プラン（個人の情報なので設定にだけ保存する）。空にした項目は消す（開始日は最初の記録の日に戻る）
+  if (['planStart', 'planGoal', 'planGoalText'].includes(ev.target.id)) {
+    const p = { ...(data.settings.plan || {}) }, k = { planStart: 'start', planGoal: 'goal', planGoalText: 'goalText' }[ev.target.id];
+    const v = ev.target.value.trim();
+    if (v) p[k] = v; else delete p[k];
+    const start = p.start || firstRecordDate() || today();
+    if (p.goal && daysBetween(start, p.goal) < 14) { toast('目標日は開始日の2週間以上あとにしてください'); render(); }
+    else { data.settings.plan = p; save(); render(); toast('保存しました'); }
   }
   if (ev.target.id === 'barW') {
     const v = num(ev.target.value);

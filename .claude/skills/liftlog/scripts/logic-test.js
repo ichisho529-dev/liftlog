@@ -90,17 +90,40 @@ async function withData(sessions, fn) {
     check('stepsFor: 150kcal ≈ 7500 steps at 70kg (3 MET @100spm), more when lighter', st[0] === 7500 && st[1] > st[0], st);
     // ゴールの見込み：7日平均の線の傾きから到達日を出す
     const fc = await p.evaluate(() => {
-      const mk = (perDay, n = 21, start = 70) => Array.from({ length: n }, (_, k) => ({ date: addDays('2030-02-01', k), w: 0, t: start + perDay * k }));
+      const mk = (perDay, n = 21, start = 70) => Array.from({ length: n }, (_, k) => ({ date: addDays('2030-01-01', k), w: 0, t: start + perDay * k }));
       return {
-        ontime: goalForecast(mk(-0.06), 60, '2030-07-01'),
-        late: goalForecast(mk(-0.02), 60, '2030-07-01'),
-        flat: goalForecast(mk(0), 60, '2030-07-01'),
-        reached: goalForecast(mk(-0.05, 21, 59.8), 60, '2030-07-01'),
-        short: goalForecast(mk(-0.06, 5), 60, '2030-07-01'),
+        ontime: goalForecast(mk(-0.06), 60, '2030-07-31'),
+        late: goalForecast(mk(-0.02), 60, '2030-07-31'),
+        flat: goalForecast(mk(0), 60, '2030-07-31'),
+        reached: goalForecast(mk(-0.05, 21, 59.8), 60, '2030-07-31'),
+        short: goalForecast(mk(-0.06, 5), 60, '2030-07-31'),
       };
     });
     check('goalForecast states', fc.ontime.state === 'ontime' && fc.late.state === 'late' && fc.flat.state === 'flat' && fc.reached.state === 'reached' && fc.short === null, fc);
-    check('goalForecast eta/need', fc.ontime.eta < '2030-07-01' && fc.late.eta > '2030-07-01' && fc.late.needPct > 0 && Math.abs(fc.ontime.weekPct - 0.06 * 7 / (70 - 0.06 * 20) * 100) < 0.01, fc);
+    check('goalForecast eta/need', fc.ontime.eta < '2030-07-31' && fc.late.eta > '2030-07-31' && fc.late.needPct > 0 && Math.abs(fc.ontime.weekPct - 0.06 * 7 / (70 - 0.06 * 20) * 100) < 0.01, fc);
+    // プラン：個人の日付・体重はコードに書かず、設定（data.settings.plan）と記録から作る。最後の8週間が「仕上げ」
+    const pl = await p.evaluate(() => {
+      const keep = { plan: data.settings.plan, body: data.body, sessions: data.sessions }, res = {};
+      res.noStartW = DEFAULT_TEMPLATES.every(t => t.items.every(i => !i.startW));
+      data.settings.plan = undefined; res.fresh = plan();
+      data.settings.plan = { start: '2030-01-07', goal: '2030-07-31', goalText: 'テスト' }; res.set = plan();
+      data.settings.plan = { start: '2030-01-07', goal: '2030-03-01' }; res.short = plan();
+      data.settings.plan = { start: '2030-01-07' }; res.unset = plan();
+      data.settings.plan = undefined; data.sessions = [];
+      data.body = [{ date: '2030-02-03', weight: 80 }, { date: '2030-02-05', weight: 79 }, { date: '2030-02-20', weight: 77 }];
+      res.auto = plan(); res.autoW = planStartWeight();
+      data.settings.plan = { start: '2030-02-10' }; res.laterW = planStartWeight();
+      data.settings.plan = keep.plan; data.body = keep.body; data.sessions = keep.sessions;
+      return res;
+    });
+    check('no personal numbers in code: startW only 0, no built-in goal date', pl.noStartW && !pl.fresh.isSet && !pl.fresh.goalText, pl.fresh);
+    check('plan from settings: last 8 weeks = finish, short plan = 1 phase, unset goal = +26 weeks',
+      pl.set.isSet && pl.set.goalText === 'テスト' && pl.set.phases.length === 2 && pl.set.phases[0].from === '2030-01-07' && pl.set.phases[0].to === '2030-06-05'
+      && pl.set.phases[1].from === '2030-06-06' && pl.set.phases[1].to === '2030-07-31'
+      && pl.short.phases.length === 1 && pl.short.phases[0].to === '2030-03-01'
+      && !pl.unset.isSet && pl.unset.goal === '2030-07-08', pl);
+    check('plan start = first record, start weight = first-week average (else first weight after start)',
+      pl.auto.start === '2030-02-03' && Math.abs(pl.autoW - 79.5) < 1e-9 && pl.laterW === 77, pl);
     const e = await p.evaluate(() => [e1rm(100, 1), e1rm(100, 5), e1rm(100, 10), e1rm(100, 11), e1rm(0, 5)]);
     check('e1rm: 1rep=weight, Epley ≤10, null >10', e[0] === 100 && Math.abs(e[1] - 116.667) < 0.01 && Math.abs(e[2] - 133.333) < 0.01 && e[3] === null && e[4] === null, e);
   });
