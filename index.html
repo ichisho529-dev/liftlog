@@ -435,6 +435,11 @@ const DEFAULT_EXERCISES = [
    - kind: 'main' = 4日ローテーション（U1→L1→U2→L2）、'min' = 忙しい週の最低ライン
    - repMin〜repMax: 目標の回数範囲。全セットで repMax に届いたら重量を上げる
    - 回数の上限が8回以下の種目は「重い種目」として扱う（isHeavy）：休憩3分・目標 余力2〜3回・推定1RMの対象
+     重く少ない回数は最大筋力を伸ばしやすく、筋肥大は幅広い回数で起きる（Schoenfeld 2021, doi:10.3390/sports9020032）。
+     「8回」で区切るのは、BIG3＋OHP（3〜8回）を重い側に入れるための選択（研究で決まった境目ではない）
+   - 余力の目標：重い種目2〜3回（筋力の伸びは余力にほぼ左右されない：Robinson 2024）、補助種目1〜2回（限界に近いほど筋肥大は増える：同）。
+     幅の数字そのものは慣習。人は余力を約1回少なめに見積もる（Halperin 2022, doi:10.1007/s40279-021-01559-x）ので、
+     「あと2回」と感じたところで止めれば実際は2〜3回残っていることが多い
    - ここは初期メニュー。設定の「メニュー編集」で変えると data.customTemplates に保存され、そちらが使われる
    - startW: 記録が無いときの最初の重量 */
 const DEFAULT_TEMPLATES = [
@@ -491,7 +496,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10ae'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10af'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1180,6 +1185,8 @@ const REFS = [
     ['週10セットの目安線', '週のセット数と筋肥大の用量反応', 'Schoenfeld 2017', '10.1080/02640414.2016.1210197'],
     ['休憩：重い種目3分・補助2分', '3分休憩は1分より筋力・筋肥大が大きい', 'Schoenfeld 2016', '10.1519/JSC.0000000000001272'],
     ['〃', '90秒を超えると筋肥大の差ははっきりしない', 'Singer 2024', '10.3389/fspor.2024.1429789'],
+    ['重い種目＝回数の上限8回以下', '重く少ない回数は最大筋力を伸ばしやすい。筋肥大は幅広い回数で起きる。「8回」の境目は選択', 'Schoenfeld 2021', '10.3390/sports9020032'],
+    ['余力の目安', '人は残りの回数を約1回少なめに見積もる（重いほど・限界に近いほど正確）', 'Halperin 2022', '10.1007/s40279-021-01559-x'],
     ['停滞したら今日だけ1割下げる', 'コーチが休養期に重さを下げる幅は0〜25%が最も多い（調査）', 'De Marco 2024', '10.1519/JSC.0000000000004932'],
     ['〃', '伸びが止まったら重さと追い込みを下げるのが一般的（競技者の調査）', 'Rogerson 2024', '10.1186/s40798-024-00691-y'],
     ['〃', '1週間まるごと休むと筋力の伸びがやや落ちた → 休まず重さだけ下げる', 'Coleman 2024', '10.7717/peerj.16777'],
@@ -1954,7 +1961,7 @@ function renderSession() {
       const memo = lastNoteOf(e.exerciseId, d.id);
       if (memo) html += `<div class="prev-note">📝 ${esc(memo.note)}</div>`;
       if (askRir) html += `<div class="rir-ask ${needRir ? 'need' : ''}">
-          <div class="q">余力は？<span class="sub">最後のセット、あと何回 · 目標 ${isHeavy(target) ? '2–3' : '1–2'}</span></div>
+          <div class="q">余力は？<span class="sub">最後のセット、あと何回 · 目標 ${isHeavy(target) ? '2–3' : '1–2'}（人は約1回少なめに感じる）</span></div>
           <div class="row">${[0, 1, 3].map(v => `<button class="${e.rir === v ? 'primary' : ''}" data-action="setRir" data-i="${i}" data-v="${v}">${RIR_LABELS[v]}</button>`).join('')}</div>
           ${e.rir === 0 && isHeavy(target) ? `<div class="sub tiny rir-note">重い種目は限界まで行かなくてOK。筋力の伸びは余力にほぼ左右されず、疲れだけ増えます（Robinson 2024）。次回は同じ重さで、1〜2回手前で止める。</div>` : ''}
         </div>`;
