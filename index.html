@@ -110,6 +110,8 @@
   .week-head b { font-family: var(--num); font-size: 30px; line-height: 1; }
   .week-head b small { font-size: 16px; color: var(--sub); }
   .week-head b.goal { color: var(--accent); }
+  .week-head .wk-mark { font-size: 13px; color: var(--sub); }
+  .week-head .wk-mark.on { color: var(--accent); font-weight: 700; }
   .week-head .tiny { margin-left: auto; }
   .days { display: flex; justify-content: space-between; }
   .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--sub); }
@@ -130,7 +132,7 @@
   .t-bar { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--card2); margin-top: auto; overflow: hidden; }
   .t-bar i { display: block; height: 100%; background: var(--accent); }
   .lifts { min-height: 0; margin-bottom: 12px; }
-  .lift-row { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; margin-top: 6px; }
+  .lift-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; margin-top: 6px; }
   .lift { display: flex; flex-direction: column; align-items: flex-start; }
   .l-name { font-family: var(--num); font-size: 12px; letter-spacing: .08em; color: var(--sub); }
   .l-val { font-family: var(--num); font-size: 26px; font-weight: 700; line-height: 1.1; }
@@ -431,10 +433,20 @@ const DEFAULT_EXERCISES = [
   { id: 'bulgarian',    name: 'ブルガリアンスクワット',     step: 2 },
   { id: 'leg_press',    name: 'レッグプレス',               step: 5 },
   { id: 'hanging_lr',   name: 'ハンギングレッグレイズ',     step: 1 },
+  { id: 'db_fly',       name: 'ダンベルフライ',             step: 2 }, // ダンベルベンチと胸の大きくなり方は同じ（Dell'Avanzi 2026）
 ];
 
-/* メニュー（2026-12 合意版）
-   - kind: 'main' = 4日ローテーション（U1→L1→U2→L2）、'min' = 忙しい週の最低ライン
+/* メニュー（2026-12-10 合意版：上半身を水平と垂直の日に分ける）
+   - kind: 'main' = 3日ローテーション（水平→垂直→脚）、'min' = 忙しい日の最低ライン（ローテーションを進めない）
+   - 分け方は本人の希望。週のセット数をそろえれば、頻度や分け方で筋肥大はほぼ変わらない
+     （Pelland 2026, doi:10.1007/s40279-025-02344-w／Ramos-Campo 2024, doi:10.1519/JSC.0000000000004774）
+   - 胸は水平の日に10セットまとめる。1回に同じ部位へ約11セットまでは上積みがある（Remmert 2026, doi:10.1007/s40279-026-02590-6）
+   - ダンベルフライは2回目のベンチの代わり。ダンベルベンチと胸の大きくなり方は同じ（Dell'Avanzi 2026, doi:10.1519/JSC.0000000000005739）。
+     同じ日にベンチを2回入れると「前回の記録」を区別できないため
+   - インクラインのベンチの角度は30〜45°。胸の上部は30°で最もよく働き、45°を超えると肩の前が主になる
+     （Rodríguez-Ridao 2020, doi:10.3390/ijerph17197339。筋電図の研究で、筋肥大で確かめたものではない）
+   - 各日の最初に重い種目を置く。筋力は先にやった種目ほど伸び、筋肥大は順番で変わらない（Nunes 2021, doi:10.1080/17461391.2020.1733672）
+   - 脚は週1回。今ある筋肉は少ない量でも保てる（Bickel 2011, doi:10.1249/MSS.0b013e318207c15d）
    - repMin〜repMax: 目標の回数範囲。全セットで repMax に届いたら重量を上げる
    - 回数の上限が8回以下の種目は「重い種目」として扱う（isHeavy）：休憩3分・目標 余力2〜3回・推定1RMの対象
      重く少ない回数は最大筋力を伸ばしやすく、筋肥大は幅広い回数で起きる（Schoenfeld 2021, doi:10.3390/sports9020032）。
@@ -446,32 +458,26 @@ const DEFAULT_EXERCISES = [
    - startW: 記録が無いときの最初の重量（0＝自重の種目）。書いていなければ、バーベル種目はバーの重さ、ほかは0から
      （自分の重量はコードに書かない。このファイルは公開されるため。記録が1回あれば前回の値から始まる） */
 const DEFAULT_TEMPLATES = [
-  { id: 'u1', kind: 'main', name: 'U1 ベンチ', items: [
+  { id: 'horiz', kind: 'main', name: '水平 ベンチ', items: [
     { exerciseId: 'bench',      sets: 3, repMin: 4,  repMax: 6 },
     { exerciseId: 'cs_row',     sets: 3, repMin: 8,  repMax: 12 },
-    { exerciseId: 'incline_db', sets: 4, repMin: 8,  repMax: 12 }, // 2026-12-10 3→4：胸を週9→10セット（下限）に
-    { exerciseId: 'latpull',    sets: 3, repMin: 8,  repMax: 12 },
-    { exerciseId: 'side_raise', sets: 2, repMin: 12, repMax: 20 },
+    { exerciseId: 'incline_db', sets: 4, repMin: 8,  repMax: 12 }, // 角度30〜45°
+    { exerciseId: 'db_fly',     sets: 3, repMin: 10, repMax: 15 },
+    { exerciseId: 'oh_tri',     sets: 2, repMin: 10, repMax: 15 },
   ]},
-  { id: 'l1', kind: 'main', name: 'L1 スクワット', items: [
+  { id: 'vert', kind: 'main', name: '垂直 OHP', items: [
+    { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8 },
+    { exerciseId: 'pullup',     sets: 3, repMin: 6,  repMax: 10, startW: 0 },
+    { exerciseId: 'latpull',    sets: 3, repMin: 8,  repMax: 12 },
+    { exerciseId: 'side_raise', sets: 4, repMin: 12, repMax: 20 },
+    { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
+  ]},
+  { id: 'legs', kind: 'main', name: '脚 スクワット', items: [
     { exerciseId: 'squat',        sets: 3, repMin: 4,  repMax: 6 },
     { exerciseId: 'rdl',          sets: 3, repMin: 6,  repMax: 10 },
     { exerciseId: 'leg_curl',     sets: 2, repMin: 10, repMax: 15 },
     { exerciseId: 'cable_crunch', sets: 4, repMin: 10, repMax: 15 },
-  ]},
-  { id: 'u2', kind: 'main', name: 'U2 OHP', items: [
-    { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8 },
-    { exerciseId: 'bench',      sets: 3, repMin: 8,  repMax: 10, rest: 180 },
-    { exerciseId: 'pullup',     sets: 3, repMin: 6,  repMax: 10, startW: 0 },
-    { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
-    { exerciseId: 'oh_tri',     sets: 2, repMin: 10, repMax: 15 },
-    { exerciseId: 'side_raise', sets: 2, repMin: 12, repMax: 20 }, // 2026-12-10 追加：肩の横を週2→4セット（Pelland 2026）
-  ]},
-  { id: 'l2', kind: 'main', name: 'L2 デッドリフト', items: [
-    { exerciseId: 'deadlift',   sets: 3, repMin: 3,  repMax: 5 },
-    { exerciseId: 'bulgarian',  sets: 3, repMin: 8,  repMax: 12 },
-    { exerciseId: 'leg_press',  sets: 2, repMin: 10, repMax: 15 },
-    { exerciseId: 'hanging_lr', sets: 4, repMin: 8,  repMax: 15, startW: 0 },
+    { exerciseId: 'hanging_lr',   sets: 4, repMin: 8,  repMax: 15, startW: 0 },
   ]},
   { id: 'x', kind: 'min', name: '最低ライン X', items: [
     { exerciseId: 'squat',  sets: 3, repMin: 4, repMax: 6 },
@@ -482,6 +488,39 @@ const DEFAULT_TEMPLATES = [
     { exerciseId: 'deadlift', sets: 2, repMin: 3, repMax: 5 },
     { exerciseId: 'ohp',      sets: 3, repMin: 5, repMax: 8 },
     { exerciseId: 'latpull',  sets: 3, repMin: 8, repMax: 12 },
+  ]},
+];
+
+/* 前のメニュー（2026-12-10 まで）。過去の記録の名前の表示と、「前回の記録」の回数範囲の照合のためだけに残す。
+   ローテーション・メニューの一覧・部位別の予定には出さない。
+   as：ローテーションでは今のどの日として数えるか（例：最後が U1 ベンチなら、次は垂直の日） */
+const RETIRED_TEMPLATES = [
+  { id: 'u1', kind: 'old', as: 'horiz', name: 'U1 ベンチ', items: [
+    { exerciseId: 'bench',      sets: 3, repMin: 4,  repMax: 6 },
+    { exerciseId: 'cs_row',     sets: 3, repMin: 8,  repMax: 12 },
+    { exerciseId: 'incline_db', sets: 4, repMin: 8,  repMax: 12 },
+    { exerciseId: 'latpull',    sets: 3, repMin: 8,  repMax: 12 },
+    { exerciseId: 'side_raise', sets: 2, repMin: 12, repMax: 20 },
+  ]},
+  { id: 'l1', kind: 'old', as: 'legs', name: 'L1 スクワット', items: [
+    { exerciseId: 'squat',        sets: 3, repMin: 4,  repMax: 6 },
+    { exerciseId: 'rdl',          sets: 3, repMin: 6,  repMax: 10 },
+    { exerciseId: 'leg_curl',     sets: 2, repMin: 10, repMax: 15 },
+    { exerciseId: 'cable_crunch', sets: 4, repMin: 10, repMax: 15 },
+  ]},
+  { id: 'u2', kind: 'old', as: 'vert', name: 'U2 OHP', items: [
+    { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8 },
+    { exerciseId: 'bench',      sets: 3, repMin: 8,  repMax: 10, rest: 180 },
+    { exerciseId: 'pullup',     sets: 3, repMin: 6,  repMax: 10, startW: 0 },
+    { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
+    { exerciseId: 'oh_tri',     sets: 2, repMin: 10, repMax: 15 },
+    { exerciseId: 'side_raise', sets: 2, repMin: 12, repMax: 20 },
+  ]},
+  { id: 'l2', kind: 'old', as: 'legs', name: 'L2 デッドリフト', items: [
+    { exerciseId: 'deadlift',   sets: 3, repMin: 3,  repMax: 5 },
+    { exerciseId: 'bulgarian',  sets: 3, repMin: 8,  repMax: 12 },
+    { exerciseId: 'leg_press',  sets: 2, repMin: 10, repMax: 15 },
+    { exerciseId: 'hanging_lr', sets: 4, repMin: 8,  repMax: 15, startW: 0 },
   ]},
 ];
 
@@ -499,8 +538,11 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10an'; // 設定画面の右上に出す。新しい版になったかの確認用
-const WEEKLY_GOAL = 4; // 週の目標回数
+const APP_VERSION = '12/10ao'; // 設定画面の右上に出す。新しい版になったかの確認用
+// 週の回数：3回で達成、4回で満点（習慣の目標は週3〜4回で合意。ジムに入会したばかりの人は週4回以上を6週間続けると習慣になった：
+// Kaushal 2015, doi:10.1007/s10865-015-9640-7。3回を「達成」にしたのは選択）
+const WEEKLY_MIN = 3;
+const WEEKLY_GOAL = 4;
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
 
@@ -615,7 +657,7 @@ function findExercise(id) {
   return data.exercises.find(e => e.id === id) || { id, name: id, step: 2.5 };
 }
 function findTemplate(id) {
-  return data.templates.find(t => t.id === id) || { id, name: '(削除されたメニュー)', items: [] };
+  return data.templates.find(t => t.id === id) || RETIRED_TEMPLATES.find(t => t.id === id) || { id, name: '(削除されたメニュー)', items: [] };
 }
 
 // 新しい順に並べたセッション
@@ -625,7 +667,7 @@ function sortedSessions() {
 
 // その種目を最後にやったときの記録 { date, sets } / 無ければ null
 // その種目の前回の記録 { date, sets }。
-// 同じ種目でも回数範囲が違う日（例：U1の重いベンチとU2の軽いベンチ）は別物なので、
+// 同じ種目でも回数範囲が違う日（例：重いベンチ4〜6回と、前のメニューU2の軽いベンチ8〜10回）は別物なので、
 // item を渡したときは「回数範囲が同じ記録」を優先し、無ければ種目だけで探す。
 function lastRecordOf(exerciseId, item) {
   let fallback = null;
@@ -850,13 +892,16 @@ function groupSets(sets) {
 function mainTemplates() { return data.templates.filter(t => t.kind === 'main'); }
 function minTemplates() { return data.templates.filter(t => t.kind === 'min'); }
 
-// 4日ローテーションの「次」を提案する。最低ライン(X/Y)はローテーションを進めない
+// ローテーション（水平→垂直→脚）の「次」を提案する。最低ライン(X/Y)はローテーションを進めない
+// 前のメニューの記録は、近い日として数える（RETIRED_TEMPLATES の as。例：最後が U1 ベンチなら次は垂直）
 function nextTemplateId() {
   const mains = mainTemplates();
-  const last = sortedSessions().find(s => mains.some(t => t.id === s.templateId));
-  if (!last) return mains[0].id;
-  const i = mains.findIndex(t => t.id === last.templateId);
-  return mains[(i + 1) % mains.length].id;
+  for (const s of sortedSessions()) {
+    const id = mains.some(t => t.id === s.templateId) ? s.templateId : RETIRED_TEMPLATES.find(t => t.id === s.templateId)?.as;
+    const i = mains.findIndex(t => t.id === id);
+    if (i !== -1) return mains[(i + 1) % mains.length].id;
+  }
+  return mains[0].id;
 }
 
 // 記録画面用の短い目標表示：3×4–6 · 余力2–3
@@ -1081,11 +1126,12 @@ function renderStrength() {
 
 /* 週あたりセット数（部位別）
    - 主に鍛える部位＝1セット、補助的に使う部位＝0.5セット（Pelland 2026（Sports Med 56(2)。電子版 2025）の "fractional" 方式）
-   - 比べる相手は「予定」＝4日ローテを1周（週4回）こなしたときの量 */
+   - 比べる相手は「予定」＝ローテーションを1周（水平・垂直・脚の3回）こなしたときの量 */
 const MUSCLES = ['胸', '背中', '肩', '二頭', '三頭', '四頭', '尻・ハム', '腹'];
 const MUSCLE_MAP = {
   bench:        { 胸: 1, 肩: 0.5, 三頭: 0.5 },
   incline_db:   { 胸: 1, 肩: 0.5, 三頭: 0.5 },
+  db_fly:       { 胸: 1 },
   ohp:          { 肩: 1, 三頭: 0.5 },
   side_raise:   { 肩: 1 },
   cs_row:       { 背中: 1, 二頭: 0.5 },
@@ -1111,8 +1157,8 @@ function musclesOf(id) { return MUSCLE_MAP[id] || findExercise(id).muscles || {}
    - 研究で確かめたもの：スクワットはお尻・内ももが大きくなり、ハムは大きくならない（Kubo 2019）／インクラインは胸の上部に効きやすい（Chaves 2020）
    - それ以外の割り当ては一般的な解剖学の理解による（経験則） */
 const SUBPARTS = {
-  胸:        { 上部: { main: ['incline_db'], assist: ['bench'] },
-               '中・下部': { main: ['bench'], assist: ['incline_db'] } },
+  胸:        { 上部: { main: ['incline_db'], assist: ['bench', 'db_fly'] },
+               '中・下部': { main: ['bench', 'db_fly'], assist: ['incline_db'] } },
   肩:        { 前: { main: ['ohp'], assist: ['bench', 'incline_db'] },
                横: { main: ['side_raise'], assist: ['ohp'] },
                後ろ: { main: [], assist: ['cs_row', 'latpull', 'pullup'] } },
@@ -1140,7 +1186,7 @@ function subpartGapsHtml() {
     : `${esc(c.part)}の${esc(c.sub)}を鍛える種目がない`).join('／')}</div>`;
 }
 
-/* 部位別メニュー：通常メニュー（ローテーション1周＝週4回）の部位 × 日のセット数
+/* 部位別メニュー：通常メニュー（ローテーション1周＝3回）の部位 × 日のセット数
    - 直接鍛える種目は1セット、補助的に使う種目は0.5セット（今週のセット数と同じ数え方）
    - 目安の線：週10セット以上で筋肥大が大きい（Schoenfeld 2017, メタ分析）。減量中の維持ならこれより少なくてもよい */
 const VOLUME_REF = 10;
@@ -1188,7 +1234,7 @@ function renderMuscles() {
         <div class="vol-bar"><div style="width:${pct.toFixed(0)}%" class="${totals[m] && done[m] >= totals[m] ? 'full' : ''}"></div></div>
         <span class="vol-num">${f(done[m]) || '0'} / ${f(totals[m]) || '0'}</span></div>`;
     }).join('')}</div>
-    <h2>予定 <span class="sub tiny">1周（週4回）· 部位をタップで種目</span></h2>
+    <h2>予定 <span class="sub tiny">1周（3回）· 部位をタップで種目</span></h2>
     <div class="card mx">
       <div class="mx-row mx-head" style="${cols}"><span></span>${days.map(t => `<span>${esc(t.name.split(' ')[0])}</span>`).join('')}<span>週</span></div>`;
   for (const m of MUSCLES) {
@@ -1239,6 +1285,15 @@ const REFS = [
     ['部位の内訳：インクラインは胸の上部', '同じセット数で、インクラインは胸の上部（鎖骨の下）の厚みが最も増えた（未経験者・3か所中1か所）', 'Chaves 2020', '10.70252/FDNB1158'],
     ['シーテッドレッグカール', '座って行う方がうつ伏せより筋肥大が大きい', 'Maeo 2021', '10.1249/MSS.0000000000002523'],
     ['オーバーヘッドエクステンション', '腕を頭上にした方が三頭筋の筋肥大が大きい', 'Maeo 2023', '10.1080/17461391.2022.2100279'],
+    ['メニューの分け方：水平・垂直・脚の3日', '週のセット数をそろえれば、頻度で筋肥大はほぼ変わらない（筋力は頻度が多いほど少し伸びる）', 'Pelland 2026', '10.1007/s40279-025-02344-w'],
+    ['〃', '分割法と全身法で、筋肥大と筋力に差はなかった', 'Ramos-Campo 2024', '10.1519/JSC.0000000000004774'],
+    ['胸は水平の日に10セットまとめる', '1回に同じ部位へ約11セットを超えると、筋肥大の上積みが見えなくなる', 'Remmert 2026', '10.1007/s40279-026-02590-6'],
+    ['ダンベルフライ（2回目のベンチの代わり）', 'ダンベルフライとダンベルベンチで、胸の大きくなり方は同じ（経験者・10週）', "Dell'Avanzi 2026", '10.1519/JSC.0000000000005739'],
+    ['インクラインの角度は30〜45°', '胸の上部は30°で最もよく働き、45°を超えると肩の前が主になる（筋電図の研究。筋肥大では未確認）', 'Rodríguez-Ridao 2020', '10.3390/ijerph17197339'],
+    ['各日の最初に重い種目', '筋力は先にやった種目ほど伸びる。筋肥大は順番で変わらない', 'Nunes 2021', '10.1080/17461391.2020.1733672'],
+    ['脚は週1回', '若い人は量を1/3や1/9に減らしても、32週間筋肉の太さを保てた', 'Bickel 2011', '10.1249/MSS.0b013e318207c15d'],
+    ['〃', '週1回・1種目1セットでも、重さを保てば筋力と筋量は保てる（総説）', 'Spiering 2021', '10.1519/JSC.0000000000003964'],
+    ['週3回で達成・4回で満点', 'ジムに入会したばかりの人は、週4回以上を6週間続けると運動が習慣になった', 'Kaushal 2015', '10.1007/s10865-015-9640-7'],
   ]},
   { area: '減量', items: [
     ['減量中のセット数は減らさない（増やしても上乗せは無い）', '減量中のトレーニング経験者で、1種目3セットと5セットで除脂肪量の減り方は同じ', 'Roth 2023', '10.1111/sms.14237'],
@@ -1276,6 +1331,8 @@ const RULES_OF_THUMB = [
   '筋力の判定の「8割の確からしさ」は選択（9割にすると−10%で、知らせるのが遅くなる）',
   '補助種目の余力1〜2回の幅と「重い種目＝8回以下」の境目は慣習（重い種目の2〜3回はACSM 2026の目安と一致）',
   '初めてのバーベル種目はバーの重さから始める（安全のための慣習）',
+  '週3回で「達成」とする線は選択（研究にあるのは「週4回以上を6週間続けると習慣になった」という結果）',
+  '腹筋の2種目を脚の日にまとめたのは、日ごとの時間をそろえるための選択（腹筋の量や頻度を調べた研究は見つからない）',
   'どの種目がどの部位を補助で使うか（0.5と数える部位）の割り当ては一般的な解剖学の理解による',
   '部位の内訳（胸の上部・肩の前横後ろ・お尻/ハム）にどの種目を割り当てるかも同じ（スクワット→お尻・インクライン→胸の上部だけは研究あり）',
   '入力の確認：自己ベストの1.5倍以上かつ10kg以上重いと聞き直す（打ち間違い防止の設計）',
@@ -1422,7 +1479,7 @@ function plan() {
   const isSet = !!s.goal && s.goal > start;
   const goal = isSet ? s.goal : addDays(start, PLAN_RULE.defaultWeeks * 7);
   const main = { name: '本番', from: start, pace: PLAN_RULE.pace, color: '#1f3d2c',
-    note: '4日ローテを週4回。重量か回数を少しずつ伸ばす。どんな週でも最低ライン1回は行く' };
+    note: '水平・垂直・脚の3日を順番に。週3回で達成、4回で満点。重量か回数を少しずつ伸ばす。どんな週でも最低ライン1回は行く' };
   const phases = daysBetween(start, goal) >= PLAN_RULE.finishDays * 2
     ? [{ ...main, to: addDays(goal, -PLAN_RULE.finishDays) },
        { name: '仕上げ', from: addDays(goal, -PLAN_RULE.finishDays + 1), to: goal, pace: PLAN_RULE.pace, color: '#1f3540',
@@ -1963,7 +2020,7 @@ function renderPlanTile() {
 }
 
 function renderSetsTile() {
-  // ホームでは「やった本番セットの数 / 4日ローテ1周の予定セット数」をそのまま数える（部位ごとの0.5換算は部位別の画面で）
+  // ホームでは「やった本番セットの数 / ローテーション1周（3回）の予定セット数」をそのまま数える（部位ごとの0.5換算は部位別の画面で）
   const week = new Set(weekDates(0));
   const d = data.sessions.filter(x => week.has(x.date)).reduce((a, x) => a + x.entries.reduce((b, e) => b + e.sets.length, 0), 0)
     + (data.draft && week.has(data.draft.date) ? data.draft.entries.reduce((b, e) => b + e.sets.length, 0) : 0);
@@ -2001,8 +2058,10 @@ function renderWeek() {
     const cls = (done.has(d) ? 'on' : '') + (d === t ? ' today' : '');
     return `<div class="day"><span class="dot ${cls}"></span>${'月火水木金土日'[i]}</div>`;
   }).join('');
+  // 3回で「達成」、4回で「満点」。まだのときは何回で達成かを出す
+  const mark = count >= WEEKLY_GOAL ? '満点' : count >= WEEKLY_MIN ? '達成' : `${WEEKLY_MIN}回で達成`;
   return `<div class="week">
-    <div class="week-head"><span class="t-label">今週</span><b class="${count >= WEEKLY_GOAL ? 'goal' : ''}">${count}<small>/${WEEKLY_GOAL}</small></b><span class="sub tiny">先週 ${lastCount}</span></div>
+    <div class="week-head"><span class="t-label">今週</span><b class="${count >= WEEKLY_MIN ? 'goal' : ''}">${count}<small>/${WEEKLY_GOAL}</small></b><span class="wk-mark${count >= WEEKLY_MIN ? ' on' : ''}">${mark}</span><span class="sub tiny">先週 ${lastCount}</span></div>
     <div class="days">${dots}</div>
   </div>`;
 }
@@ -2162,16 +2221,18 @@ function renderHistory() {
   const list = sortedSessions();
   if (!list.length) return `<h1>履歴</h1><p class="sub">まだ記録がありません。</p>`;
   let html = `<h1>履歴</h1>`;
-  // 週（月曜始まり）ごとに見出しを入れ、その週の回数とセット数を添える（週4回の目標に対して振り返りやすく）
+  // 週（月曜始まり）ごとに見出しを入れ、その週の回数とセット数を添える（3回で達成・4回で満点の目標に対して振り返りやすく）
+  // 回数はホームと同じく「行った日数」（同じ日に2つ記録しても1回）
   const setsOf = s => s.entries.reduce((a, e) => a + e.sets.length, 0);
   const weeks = new Map();
-  for (const s of list) { const m = mondayOf(s.date); const w = weeks.get(m) || { n: 0, sets: 0 }; w.n++; w.sets += setsOf(s); weeks.set(m, w); }
+  for (const s of list) { const m = mondayOf(s.date); const w = weeks.get(m) || { days: new Set(), sets: 0 }; w.days.add(s.date); w.sets += setsOf(s); weeks.set(m, w); }
   let curMon = null;
   for (const s of list) {
     const mon = mondayOf(s.date);
     if (mon !== curMon) {
       curMon = mon; const w = weeks.get(mon);
-      html += `<h2>${fmtDate(mon).replace(/\(.\)/, '')}の週 <span class="sub tiny">${w.n}/${WEEKLY_GOAL}回 · ${w.sets}セット</span></h2>`;
+      const days = w.days.size, mark = days >= WEEKLY_GOAL ? '・満点' : days >= WEEKLY_MIN ? '・達成' : '';
+      html += `<h2>${fmtDate(mon).replace(/\(.\)/, '')}の週 <span class="sub tiny">${days}/${WEEKLY_GOAL}回${mark} · ${w.sets}セット</span></h2>`;
     }
     const n = setsOf(s);
     html += `<button class="list-item" data-action="openDetail" data-id="${s.id}">

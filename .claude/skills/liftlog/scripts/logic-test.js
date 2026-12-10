@@ -28,44 +28,45 @@ async function withData(sessions, fn) {
 
 (async () => {
   // 重量アップ：重い種目は余力0なら据え置き、余力1〜2なら +1 段階・回数下限
+  // （記録は前のメニュー U1 のもの。今のメニューの「水平」で始めて、前のメニューの記録が引き継がれることも確かめる）
   await withData([ses('a', '2026-12-01', 'u1', 'bench', S(60, [6, 6, 6]), 0)], async p => {
-    const r = await p.evaluate(() => { actions.start({ id: 'u1' }); return data.draft.entries[0]; });
+    const r = await p.evaluate(() => { actions.start({ id: 'horiz' }); return data.draft.entries[0]; });
     check('heavy + RIR0 → same weight', r.input.w === 60 && !r.autoUp, r.input);
   });
   await withData([ses('a', '2026-12-01', 'u1', 'bench', S(60, [6, 6, 6]), 1)], async p => {
-    const r = await p.evaluate(() => { actions.start({ id: 'u1' }); return data.draft.entries[0]; });
+    const r = await p.evaluate(() => { actions.start({ id: 'horiz' }); return data.draft.entries[0]; });
     check('heavy + RIR1 → auto +2.5kg × repMin', r.input.w === 62.5 && r.input.r === 4 && r.autoUp?.w === 60, r);
     const back = await p.evaluate(() => { actions.revertProgress({ i: 0 }); return data.draft.entries[0].input; });
     check('revert → previous weight', back.w === 60 && back.r === 6, back);
   });
   // 補助種目は余力0でも上げる
   await withData([ses('a', '2026-12-01', 'u1', 'cs_row', S(20, [12, 12, 12]), 0)], async p => {
-    const r = await p.evaluate(() => { actions.start({ id: 'u1' }); return data.draft.entries[1].input; });
+    const r = await p.evaluate(() => { actions.start({ id: 'horiz' }); return data.draft.entries[1].input; });
     check('accessory + RIR0 → still progresses', r.w === 22 && r.r === 8, r);
   });
   // 上限に届いていなければ据え置き
   await withData([ses('a', '2026-12-01', 'u1', 'bench', S(60, [6, 6, 4]), 1)], async p => {
-    const r = await p.evaluate(() => { actions.start({ id: 'u1' }); return data.draft.entries[0].input; });
+    const r = await p.evaluate(() => { actions.start({ id: 'horiz' }); return data.draft.entries[0].input; });
     check('not all sets at top → same weight', r.w === 60, r);
   });
   // 停滞：同じ重さで3回、回数が増えていない
   await withData([
     ses('a', '2026-11-20', 'u1', 'bench', S(60, [6, 5, 4])), ses('b', '2026-11-27', 'u1', 'bench', S(60, [6, 5, 4])), ses('c', '2026-12-04', 'u1', 'bench', S(60, [6, 5, 4])),
   ], async p => {
-    const st = await p.evaluate(() => stallOf('bench', findTemplate('u1').items[0]));
+    const st = await p.evaluate(() => stallOf('bench', findTemplate('horiz').items[0]));
     check('stall detected after 3 flat sessions', st && st.w === 60, st);
   });
   await withData([
     ses('a', '2026-11-20', 'u1', 'bench', S(60, [5, 4, 4])), ses('b', '2026-11-27', 'u1', 'bench', S(60, [6, 5, 4])), ses('c', '2026-12-04', 'u1', 'bench', S(60, [6, 5, 5])),
   ], async p => {
-    const st = await p.evaluate(() => stallOf('bench', findTemplate('u1').items[0]));
+    const st = await p.evaluate(() => stallOf('bench', findTemplate('horiz').items[0]));
     check('no stall when reps are growing', st === null, st);
   });
-  // 回数範囲が違う記録（U2の軽いベンチ）は停滞の判定に混ぜない
+  // 回数範囲が違う記録（前のメニュー U2 の軽いベンチ）は停滞の判定に混ぜない
   await withData([
     ses('a', '2026-11-20', 'u1', 'bench', S(60, [6, 5, 4])), ses('b', '2026-11-27', 'u2', 'bench', S(45, [10, 10, 9])), ses('c', '2026-12-04', 'u1', 'bench', S(60, [6, 5, 4])),
   ], async p => {
-    const st = await p.evaluate(() => stallOf('bench', findTemplate('u1').items[0]));
+    const st = await p.evaluate(() => stallOf('bench', findTemplate('horiz').items[0]));
     check('other rep range is not mixed in', st === null, st);
   });
   // 推定1RMの4週間の変化：28日以上前の2回の高い方 vs それより後の直近2回の高い方
@@ -104,7 +105,7 @@ async function withData(sessions, fn) {
     // プラン：個人の日付・体重はコードに書かず、設定（data.settings.plan）と記録から作る。最後の8週間が「仕上げ」
     const pl = await p.evaluate(() => {
       const keep = { plan: data.settings.plan, body: data.body, sessions: data.sessions }, res = {};
-      res.noStartW = DEFAULT_TEMPLATES.every(t => t.items.every(i => !i.startW));
+      res.noStartW = DEFAULT_TEMPLATES.concat(RETIRED_TEMPLATES).every(t => t.items.every(i => !i.startW));
       data.settings.plan = undefined; res.fresh = plan();
       data.settings.plan = { start: '2030-01-07', goal: '2030-07-31', goalText: 'テスト' }; res.set = plan();
       data.settings.plan = { start: '2030-01-07', goal: '2030-03-01' }; res.short = plan();
@@ -126,6 +127,57 @@ async function withData(sessions, fn) {
       pl.auto.start === '2030-02-03' && Math.abs(pl.autoW - 79.5) < 1e-9 && pl.laterW === 77, pl);
     const e = await p.evaluate(() => [e1rm(100, 1), e1rm(100, 5), e1rm(100, 10), e1rm(100, 11), e1rm(0, 5)]);
     check('e1rm: 1rep=weight, Epley ≤10, null >10', e[0] === 100 && Math.abs(e[1] - 116.667) < 0.01 && Math.abs(e[2] - 133.333) < 0.01 && e[3] === null && e[4] === null, e);
+  });
+  // メニュー（2026-12-10〜）：水平→垂直→脚の3日。週のセット数（補助0.5）と、前のメニューからローテーションを引き継ぐこと
+  await withData([], async p => {
+    const r = await p.evaluate(() => {
+      const res = {};
+      res.mains = mainTemplates().map(t => t.id); res.mins = minTemplates().map(t => t.id);
+      const { cells } = muscleMatrix();
+      res.vol = Object.fromEntries(MUSCLES.map(m => [m, cells[m].reduce((a, v) => a + v, 0)]));
+      const S = (id, date, tid) => ({ id, date, templateId: tid, note: '', entries: [] });
+      const nx = list => { data.sessions = list; return nextTemplateId(); };
+      res.next = {
+        none: nx([]), u1: nx([S('a', '2026-12-08', 'u1')]), u2: nx([S('a', '2026-12-08', 'u2')]),
+        l1: nx([S('a', '2026-12-08', 'l1')]), l2: nx([S('a', '2026-12-08', 'l2')]),
+        u1thenX: nx([S('a', '2026-12-08', 'u1'), S('b', '2026-12-09', 'x')]),
+        horiz: nx([S('a', '2026-12-08', 'u1'), S('b', '2026-12-10', 'horiz')]),
+        vert: nx([S('a', '2026-12-11', 'vert')]), legs: nx([S('a', '2026-12-12', 'legs')]),
+      };
+      data.sessions = [];
+      res.e1rmIds = e1rmExerciseIds();
+      return res;
+    });
+    check('menu: 3-day rotation horiz → vert → legs, minimum X/Y', r.mains.join() === 'horiz,vert,legs' && r.mins.join() === 'x,y', r);
+    check('menu: weekly sets per rotation (fractional)',
+      JSON.stringify(r.vol) === JSON.stringify({ 胸: 10, 背中: 9, 肩: 10.5, 二頭: 6.5, 三頭: 7, 四頭: 3, '尻・ハム': 6.5, 腹: 8 }), r.vol);
+    check('rotation continues from the old menu (U1→vert, U2→legs, L1/L2→horiz, X does not advance)',
+      r.next.none === 'horiz' && r.next.u1 === 'vert' && r.next.u2 === 'legs' && r.next.l1 === 'horiz' && r.next.l2 === 'horiz'
+      && r.next.u1thenX === 'vert' && r.next.horiz === 'vert' && r.next.vert === 'legs' && r.next.legs === 'horiz', r.next);
+    check('e1RM strip follows the heavy lifts of the menu', r.e1rmIds.join() === 'bench,ohp,squat', r.e1rmIds);
+  });
+  // 前のメニュー（U1）の記録：名前はそのまま、回数範囲が同じなら古い最低ラインXより新しいU1を「前回」にする。一覧には出さない
+  await withData([ses('a', '2026-12-06', 'x', 'bench', S(60, [6, 6, 6])), ses('b', '2026-12-08', 'u1', 'bench', S(62.5, [6, 5, 5]))], async p => {
+    const r = await p.evaluate(() => ({
+      name: findTemplate('u1').name, last: lastRecordOf('bench', findTemplate('horiz').items[0]).date,
+      listed: data.templates.some(t => t.id === 'u1'), hist: renderHistory().includes('U1 ベンチ'),
+    }));
+    check('old menu records: name kept, newest same-range record used, not listed', r.name === 'U1 ベンチ' && r.last === '2026-12-08' && !r.listed && r.hist, r);
+  });
+  // 週の回数：3回で達成、4回で満点。同じ日に2つ記録しても1回
+  await withData([], async p => {
+    const r = await p.evaluate(() => {
+      const wk = weekDates(0), res = {};
+      const S = (id, date) => ({ id, date, templateId: 'x', note: '', entries: [] });
+      data.sessions = wk.slice(0, 2).map((d, i) => S('a' + i, d)); res.two = renderWeek();
+      data.sessions = wk.slice(0, 3).map((d, i) => S('b' + i, d)); res.three = renderWeek();
+      data.sessions = wk.slice(0, 4).map((d, i) => S('c' + i, d)); res.four = renderWeek();
+      data.sessions = [S('d1', wk[0]), S('d2', wk[0])]; res.hist = renderHistory();
+      data.sessions = []; return res;
+    });
+    check('weekly mark: 2 → "3回で達成", 3 → 達成, 4 → 満点',
+      r.two.includes('>3回で達成<') && !r.two.includes('goal') && r.three.includes('>達成<') && r.three.includes('goal') && r.four.includes('>満点<'), r);
+    check('history week counts days, not sessions', r.hist.includes('1/4回'), r.hist.slice(0, 400));
   });
   // 部位の内訳：初期メニューでは肩の後ろだけが「補助だけ」、他はカバー。ハムはスクワットで数えない
   await withData([], async p => {
