@@ -78,6 +78,19 @@ async function withData(sessions, fn) {
     check('e1rmChange null without 4 weeks of data', none === null, none);
     const j = await p.evaluate(() => [strengthJudge(-2).text, strengthJudge(-5).text, strengthJudge(-8).text]);
     check('strengthJudge thresholds', j.join() === '維持,やや低下,低下', j);
+    // ゴールの見込み：7日平均の線の傾きから到達日を出す
+    const fc = await p.evaluate(() => {
+      const mk = (perDay, n = 21, start = 70) => Array.from({ length: n }, (_, k) => ({ date: addDays('2030-02-01', k), w: 0, t: start + perDay * k }));
+      return {
+        ontime: goalForecast(mk(-0.06), 60, '2030-07-01'),
+        late: goalForecast(mk(-0.02), 60, '2030-07-01'),
+        flat: goalForecast(mk(0), 60, '2030-07-01'),
+        reached: goalForecast(mk(-0.05, 21, 59.8), 60, '2030-07-01'),
+        short: goalForecast(mk(-0.06, 5), 60, '2030-07-01'),
+      };
+    });
+    check('goalForecast states', fc.ontime.state === 'ontime' && fc.late.state === 'late' && fc.flat.state === 'flat' && fc.reached.state === 'reached' && fc.short === null, fc);
+    check('goalForecast eta/need', fc.ontime.eta < '2030-07-01' && fc.late.eta > '2030-07-01' && fc.late.needPct > 0 && Math.abs(fc.ontime.weekPct - 0.06 * 7 / (70 - 0.06 * 20) * 100) < 0.01, fc);
     const e = await p.evaluate(() => [e1rm(100, 1), e1rm(100, 5), e1rm(100, 10), e1rm(100, 11), e1rm(0, 5)]);
     check('e1rm: 1rep=weight, Epley ≤10, null >10', e[0] === 100 && Math.abs(e[1] - 116.667) < 0.01 && Math.abs(e[2] - 133.333) < 0.01 && e[3] === null && e[4] === null, e);
   });

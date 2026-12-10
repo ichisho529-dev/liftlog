@@ -487,7 +487,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10x'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10y'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1367,6 +1367,49 @@ function paceStatus() {
 
 function fmtPct(v) { return v === null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1)}%`; }
 
+/* ゴールの見込み：7日平均の線（weightTrend）の直近3週間の傾きから、目標体重に届く日を出す
+   - 傾きは最小二乗の直線。線の点が10日以上の幅で4点以上あるときだけ出す
+   - 目標日に間に合わない見込みなら、間に合わせるのに必要な週あたりの割合も出す
+   - 筋肉を残せるのは週0.5〜1%まで（Helms 2014, doi:10.1186/1550-2783-11-20）。必要な割合が1%を超えたら注意 */
+function goalForecast(trend, goalW, goalDate) {
+  const tr = trend.filter(p => p.t != null);
+  if (!tr.length) return null;
+  const last = tr[tr.length - 1];
+  const pts = tr.filter(p => p.date >= addDays(last.date, -20));
+  if (pts.length < 4 || daysBetween(pts[0].date, last.date) < 10) return null;
+  const xs = pts.map(p => daysBetween(pts[0].date, p.date)), ys = pts.map(p => p.t);
+  const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+  const slope = xs.reduce((a, x, k) => a + (x - mx) * (ys[k] - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0); // kg/日
+  const now = last.t;
+  const weekPct = -slope * 7 / now * 100;
+  const weeksLeft = daysBetween(last.date, goalDate) / 7;
+  const needPct = now > goalW && weeksLeft > 0 ? (1 - Math.pow(goalW / now, 1 / weeksLeft)) * 100 : 0;
+  if (now <= goalW) return { state: 'reached', now, weekPct, needPct };
+  if (slope >= -0.005) return { state: 'flat', now, weekPct, needPct };
+  const eta = addDays(last.date, Math.ceil((now - goalW) / -slope));
+  return { state: eta <= goalDate ? 'ontime' : 'late', now, weekPct, needPct, eta };
+}
+
+function goalForecastCard() {
+  const weeks = planWeeks();
+  const goalW = weeks[weeks.length - 1].target;
+  const f = goalForecast(weightTrend(28), goalW, PLAN.goal);
+  const head = `<h2>ゴールの見込み <span class="sub tiny">計画の最終週 ${goalW.toFixed(1)}kg</span></h2>`;
+  if (!f) return head + `<div class="card"><div class="sub">体重の記録が10日分ほどたまると、7日平均の線の速さから見込みを出します。</div></div>`;
+  const badge = { reached: ['good', '到達'], ontime: ['good', '間に合う'], late: ['slow', '遅れ'], flat: ['slow', '減っていない'] }[f.state];
+  let msg = '';
+  if (f.state === 'reached') msg = '目標体重に届いています。腹筋が見えているかは写真で判断します。';
+  else if (f.state === 'ontime') msg = `今の速さなら ${fmtDate(f.eta)} ごろに届く見込み。このまま続けます。`;
+  else {
+    msg = f.state === 'late' ? `今の速さだと ${fmtDate(f.eta)} ごろ。` : '7日平均の線がほぼ平らです。';
+    msg += `目標日に間に合わせるには週${f.needPct.toFixed(2)}%。`;
+    msg += f.needPct > 1 ? '週1%を超えると筋肉が落ちやすいので、ゴールの日か体重を見直す候補です。' : '下の調整ルール（1日150kcal減らすか歩数+2000）で上げます。';
+  }
+  const early = today() < addDays(PLAN.start, 21) ? '<div class="sub tiny">始めて3週間は水分が抜けて速く見えやすいので、参考程度に。</div>' : '';
+  return head + `<div class="card"><div class="keep-row"><span>今の速さ</span><span class="pace badge ${badge[0]}">${badge[1]}</span><b>週${f.weekPct.toFixed(2)}%</b></div>
+    <div class="sub" style="margin-top:6px">${msg}</div>${early}</div>`;
+}
+
 function renderPlan() {
   if (!ui.planMonth) ui.planMonth = (today() < PLAN.start ? PLAN.start : today() > PLAN.goal ? PLAN.goal : today()).slice(0, 7);
   const [y, m] = ui.planMonth.split('-').map(Number);
@@ -1392,6 +1435,7 @@ function renderPlan() {
   let html = subHead('home', `プラン`) + `
     <div class="lead">${fmtDate(PLAN.goal)} · ${esc(PLAN.goalText)}</div>
     ${planNowCard()}
+    ${goalForecastCard()}
     <div class="card">${planChart()}</div>
     ${nutritionCard()}
     <div class="phases">${PLAN.phases.map(p => {
