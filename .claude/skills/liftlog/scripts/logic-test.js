@@ -76,7 +76,7 @@ async function withData(sessions, fn) {
     check('e1rmChange uses smoothed points', Math.abs(ch - (66 - 72) / 72 * 100) < 0.01, ch);
     const none = await p.evaluate(() => e1rmChange([{ date: '2026-11-24', v: 66 }, { date: '2026-12-01', v: 64 }]));
     check('e1rmChange null without 4 weeks of data', none === null, none);
-    const j = await p.evaluate(() => [strengthJudge(-2).text, strengthJudge(-5).text, strengthJudge(-8).text]);
+    const j = await p.evaluate(() => [strengthJudge(-3).text, strengthJudge(-6).text, strengthJudge(-9).text]);
     check('strengthJudge thresholds', j.join() === '維持,やや低下,低下', j);
     // 睡眠：直近7日に3日以上の記録があるときだけ平均を出す（7日より前は数えない）
     const sl = await p.evaluate(() => {
