@@ -496,7 +496,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10af'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10ag'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -701,23 +701,25 @@ function lastNoteOf(exerciseId, exceptSessionId) {
    - iPhoneのWebアプリはバイブ不可・バックグラウンドでタイマーが止まるため、
      「ショートカット」App経由で時計アプリのタイマーを起動する */
 function isHeavy(item) { return !!item && item.repMax <= 8; }
-/* ウォームアップの目安：その日の最初の重い種目だけ、本番の約50%×5回 → 約75%×3回
-   本番に近い重さまで段階的に上げる方が、軽い重さだけより本番のセットが良かった（Ribeiro 2020）
+/* ウォームアップの目安：その日の最初の重い種目だけ、本番の40%×6回 → 本番の80%×本番と同じ回数
+   Ribeiro 2020（doi:10.3390/ijerph17186882）：1RMの80%×6回の本番の前に
+   「本番の40%×6回 → 80%×6回」がベンチで最も良く、スクワットでは「80%×6回」が最も良かった。軽い重さだけでは足りない。
+   研究は本番6回だったので、2段目の回数は本番の回数に合わせる（デッドリフト3〜5回なら同じ回数）
    2種目目以降は体が温まっているので出さない。バーベルは付け外ししやすい5kg単位・最低20kg（バーのみ） */
 const BARBELL = new Set(['bench', 'squat', 'deadlift', 'ohp', 'rdl']);
-const WARMUP_STEPS = [{ pct: 0.5, r: 5 }, { pct: 0.75, r: 3 }];
+const WARMUP_STEPS = [{ pct: 0.4, r: 6 }, { pct: 0.8, r: 'work' }];
 function warmupWeight(exerciseId, workW, pct) {
   const bar = BARBELL.has(exerciseId);
   const unit = bar ? 5 : findExercise(exerciseId).step;
   return Math.max(bar ? 20 : unit, Math.round(workW * pct / unit) * unit);
 }
-function warmupPlan(exerciseId, workW) {
+function warmupPlan(exerciseId, workW, workR = 6) {
   if (!(workW > 0)) return [];
   const out = [];
   for (const st of WARMUP_STEPS) {
     const w = round2(warmupWeight(exerciseId, workW, st.pct));
     if (w >= workW || out.some(o => o.w === w)) continue; // 本番と同じ・重複は出さない
-    out.push({ w, r: st.r });
+    out.push({ w, r: st.r === 'work' ? (workR > 0 ? workR : 6) : st.r });
   }
   return out;
 }
@@ -747,7 +749,7 @@ function platesHtml(e) {
   return `<span class="bar-end"></span>${pl.list.map(x => `<span class="plate p${String(x).replace('.', '_')}">${x}</span>`).join('')}<span class="sub">片側</span>${pl.short ? `<span class="down">あと${fmtW(pl.short)}kg分のプレートなし</span>` : ''}`;
 }
 function warmPlanHtml(i, e) {
-  const plan = warmupPlan(e.exerciseId, num(e.input.w)).filter((_, k) => k >= (e.warmups?.length || 0));
+  const plan = warmupPlan(e.exerciseId, num(e.input.w), num(e.input.r)).filter((_, k) => k >= (e.warmups?.length || 0));
   if (!plan.length) return '';
   return `<div class="chips"><span class="lbl">W-UP</span>${plan.map(x => `<button class="chip" data-action="addWarmPreset" data-i="${i}" data-w="${x.w}" data-r="${x.r}">${fmtW(x.w)}×${x.r}</button>`).join('')}</div>`;
 }
@@ -1192,7 +1194,7 @@ const REFS = [
     ['〃', '1週間まるごと休むと筋力の伸びがやや落ちた → 休まず重さだけ下げる', 'Coleman 2024', '10.7717/peerj.16777'],
     ['筋力の判定：−4%までは維持、−8%より下は低下', '1RMを測り直したときのぶれは中央値4.2%。2回の差のぶれから、8割の確からしさで本当の低下と言える線を計算', 'Grgic 2020', '10.1186/s40798-020-00260-z'],
     ['推定1RM：Epley式、10回以下のセットだけ使う', '5回前後のセットから最もよく推定でき、10回を超えると推定がずれる', 'Reynolds 2006', '10.1519/R-15304.1'],
-    ['ウォームアップ：本番の約50%→75%', '本番に近い重さまで上げる方が、軽いだけより本番が良い', 'Ribeiro 2020', '10.3390/ijerph17186882'],
+    ['ウォームアップ：本番の40%×6回 → 80%×本番の回数', '本番の40%→80%で6回ずつがベンチで最も良く、軽い重さだけでは足りない', 'Ribeiro 2020', '10.3390/ijerph17186882'],
     ['シーテッドレッグカール', '座って行う方がうつ伏せより筋肥大が大きい', 'Maeo 2021', '10.1249/MSS.0000000000002523'],
     ['オーバーヘッドエクステンション', '腕を頭上にした方が三頭筋の筋肥大が大きい', 'Maeo 2023', '10.1080/17461391.2022.2100279'],
   ]},
