@@ -446,7 +446,7 @@ const DEFAULT_TEMPLATES = [
   { id: 'u1', kind: 'main', name: 'U1 ベンチ', items: [
     { exerciseId: 'bench',      sets: 3, repMin: 4,  repMax: 6 },
     { exerciseId: 'cs_row',     sets: 3, repMin: 8,  repMax: 12 },
-    { exerciseId: 'incline_db', sets: 3, repMin: 8,  repMax: 12 },
+    { exerciseId: 'incline_db', sets: 4, repMin: 8,  repMax: 12 }, // 2026-12-10 3→4：胸を週9→10セット（下限）に
     { exerciseId: 'latpull',    sets: 3, repMin: 8,  repMax: 12 },
     { exerciseId: 'side_raise', sets: 2, repMin: 12, repMax: 20 },
   ]},
@@ -496,7 +496,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10al'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10am'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
