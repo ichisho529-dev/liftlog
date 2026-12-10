@@ -496,7 +496,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10ak'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10al'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -696,7 +696,7 @@ function lastNoteOf(exerciseId, exceptSessionId) {
 }
 
 /* レストタイマー
-   - 休憩時間：BIG3（目標RPEがある種目）は180秒、補助種目は120秒。item.rest で個別に変えられる
+   - 休憩時間：BIG3（目標RPEがある種目）は180秒、補助種目は90秒（90秒を超えると筋肥大の差ははっきりしない：Singer 2024）。item.rest で個別に変えられる
      根拠：3分休憩は1分より筋力・筋肥大が上（Schoenfeld 2016）、90秒超では筋肥大に明確な差なし（Singer 2024）
    - iPhoneのWebアプリはバイブ不可・バックグラウンドでタイマーが止まるため、
      「ショートカット」App経由で時計アプリのタイマーを起動する */
@@ -755,7 +755,7 @@ function warmPlanHtml(i, e) {
 }
 
 function firstHeavyIndex(t) { return t.items.findIndex(isHeavy); }
-function restSeconds(item) { return item?.rest ?? (isHeavy(item) ? 180 : 120); }
+function restSeconds(item) { return item?.rest ?? (isHeavy(item) ? 180 : 90); }
 
 // 予備：「ショートカット」App経由で時計のタイマーを起動
 function startClockTimer(sec) {
@@ -1219,7 +1219,7 @@ const REFS = [
     ['〃', '限界に近いほど筋肥大は増えるが、筋力の伸びは余力にほぼ左右されない', 'Robinson 2024', '10.1007/s40279-024-02069-2'],
     ['部位別セット：補助は0.5セットで数える', '週のセット数が多いほど伸びるが上乗せは小さくなる。補助は0.5で数えるのが最も当てはまる', 'Pelland 2026', '10.1007/s40279-025-02344-w'],
     ['週10セットの目安線', '週のセット数と筋肥大の用量反応', 'Schoenfeld 2017', '10.1080/02640414.2016.1210197'],
-    ['休憩：重い種目3分・補助2分', '3分休憩は1分より筋力・筋肥大が大きい', 'Schoenfeld 2016', '10.1519/JSC.0000000000001272'],
+    ['休憩：重い種目3分・補助90秒', '3分休憩は1分より筋力・筋肥大が大きい', 'Schoenfeld 2016', '10.1519/JSC.0000000000001272'],
     ['〃', '90秒を超えると筋肥大の差ははっきりしない', 'Singer 2024', '10.3389/fspor.2024.1429789'],
     ['重い種目＝回数の上限8回以下', '重く少ない回数は最大筋力を伸ばしやすい。筋肥大は幅広い回数で起きる。「8回」の境目は選択', 'Schoenfeld 2021', '10.3390/sports9020032'],
     ['〃', '限界まで（余力0）と余力1〜2回で、8週間の太もも筋肥大は同じ', 'Refalo 2024', '10.1080/02640414.2024.2321021'],
@@ -1331,7 +1331,7 @@ function renderMenuEdit() {
       <div class="menu-row"><span>休憩</span>
         <span class="mini"><button data-action="menuRest" data-i="${i}" data-d="-30" aria-label="休憩を30秒減らす">−</button><b>${fmtRest(restSeconds(it))}</b><button data-action="menuRest" data-i="${i}" data-d="30" aria-label="休憩を30秒増やす">+</button></span>
         ${it.rest != null ? `<button class="chip" data-action="menuRestAuto" data-i="${i}">自動に戻す</button>` : '<span class="sub" style="font-size:13px">自動</span>'}</div>
-      <div class="sub" style="font-size:13px">${isHeavy(it) ? '重い種目：余力2〜3回・推定1RM（自動の休憩は3分）' : '補助種目：余力1〜2回（自動の休憩は2分）'}</div>
+      <div class="sub" style="font-size:13px">${isHeavy(it) ? '重い種目：余力2〜3回・推定1RM（自動の休憩は3分）' : '補助種目：余力1〜2回（自動の休憩は90秒）'}</div>
       <div class="row" style="margin-top:8px">
         <button data-action="menuMove" data-i="${i}" data-d="-1" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button data-action="menuMove" data-i="${i}" data-d="1" aria-label="下へ" ${i === t.items.length - 1 ? 'disabled' : ''}>↓</button>
@@ -2374,7 +2374,7 @@ function renderSettings() {
     ${setRow('rest', 'レスト通知', modeName, `
       <div class="row">${[['ntfy', 'ntfy'], ['shortcut', '時計'], ['off', 'オフ']].map(([m, label]) =>
         `<button class="${data.settings.restMode === m ? 'primary' : ''}" data-action="setRestMode" data-mode="${m}">${label}</button>`).join('')}</div>
-      <div class="sub tiny" style="margin:10px 0 6px">ntfy アプリでこの名前を購読（重い種目 3分・補助 2分）</div>
+      <div class="sub tiny" style="margin:10px 0 6px">ntfy アプリでこの名前を購読（重い種目 3分・補助 90秒）</div>
       <div class="topic">${esc(data.settings.ntfyTopic)}</div>
       <div class="row" style="margin-top:8px"><button data-action="copyTopic">コピー</button><button data-action="testNtfy">テスト</button><button data-action="testNtfyNow">すぐ送信</button></div>
       <div class="stepper" style="margin-top:12px"><label>時計用ショートカット名</label><input id="shortcutName" class="field" value="${esc(data.settings.shortcutName)}"></div>
