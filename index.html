@@ -491,7 +491,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10z'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10aa'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1182,6 +1182,8 @@ const REFS = [
     ['たんぱく質：体重×1.6〜2.2g', '1.6g/kg/日を超えると上積みがほぼ無い', 'Morton 2018', '10.1136/bjsports-2017-097608'],
     ['たんぱく質：除脂肪量×2.3〜3.1g', '減量中で体脂肪が少ない人の推奨', 'Helms 2014', '10.1123/ijsnem.2013-0054'],
     ['体重は7日平均の線で見る', '体重は週末に増えて平日に減る週のリズムがあり、正常な変動', 'Orsama 2014', '10.1159/000356147'],
+    ['睡眠：7時間以上', '減量中に5.5時間睡眠だと、8.5時間より脂肪の減りが55%少なく、筋肉などの減りが60%多い', 'Nedeltcheva 2010', '10.7326/0003-4819-153-7-201010050-00006'],
+    ['〃', '大人は毎晩7時間以上（米国睡眠医学会などの合意）', 'Watson 2015', '10.5665/sleep.4716'],
     ['ウエスト身長比 0.5', 'BMIやウエストだけより病気のリスクをよく見分ける', 'Ashwell 2012', '10.1111/j.1467-789X.2011.00952.x'],
   ]},
 ];
@@ -1698,6 +1700,7 @@ function renderHome() {
   if (data.sessions.length >= 3 && (days === null || days >= 7) && !syncTarget().token) {
     html += `<button class="warn block" data-action="nav" data-to="settings">バックアップ未保存 ›</button>`;
   }
+  html += sleepWarn();
   if (syncStale()) html += `<button class="warn block" data-action="nav" data-to="settings" data-open="sync">⚠ GitHubと1日以上同期できていません ›</button>`;
   const last = sortedSessions()[0];
   if (last && last.date === today() && !data.draft) {
@@ -1705,6 +1708,28 @@ function renderHome() {
     html += `<button class="block ghost" data-action="reopenSession" data-id="${last.id}">＋ 今日の記録に追加（${esc(findTemplate(last.templateId).name)}）</button>`;
   }
   return html;
+}
+
+/* 睡眠：朝の体重と一緒に「昨夜の睡眠時間」を記録する（任意）
+   - 減量中に睡眠を5.5時間にすると、8.5時間より脂肪の減りが55%少なく、脂肪以外（筋肉など）の減りが60%多かった
+     （Nedeltcheva 2010, doi:10.7326/0003-4819-153-7-201010050-00006）
+   - 大人は毎晩7時間以上（米国睡眠医学会などの合意：Watson 2015, doi:10.5665/sleep.4716）
+   - 直近7日に3日以上の記録があるとき、その平均が7時間未満ならホームで知らせる */
+const SLEEP = { goal: 7, minDays: 3 };
+function lastSleep() { return sortedBody().find(b => b.sleep != null)?.sleep ?? null; }
+function sleepAvg() {
+  const from = addDays(today(), -6);
+  const xs = data.body.filter(b => b.date >= from && b.sleep != null).map(b => b.sleep);
+  return xs.length >= SLEEP.minDays ? { avg: xs.reduce((a, x) => a + x, 0) / xs.length, n: xs.length } : null;
+}
+function sleepAvgLine() {
+  const a = sleepAvg();
+  return a ? `<div class="sub tiny" style="margin-top:4px">直近7日の平均 ${a.avg.toFixed(1)}時間（${a.n}日分）${a.avg < SLEEP.goal ? ' · 目安の7時間未満' : ''}</div>` : '';
+}
+function sleepWarn() {
+  const a = sleepAvg();
+  if (!a || a.avg >= SLEEP.goal) return '';
+  return `<button class="warn block" data-action="nav" data-to="body" data-mode="weight">😴 睡眠 直近7日の平均 ${a.avg.toFixed(1)}時間 → 7時間以上に。減量中の寝不足は筋肉が落ちやすい ›</button>`;
 }
 
 /* 月1の写真（腹筋の確認）
@@ -2155,6 +2180,10 @@ function renderWeight() {
         <button data-action="bodyStep" data-id="bodyWeight" data-d="-0.1">−0.1</button>
         <input id="bodyWeight" inputmode="decimal" value="${esc(w)}">
         <button data-action="bodyStep" data-id="bodyWeight" data-d="0.1">+0.1</button></div></div>
+      <div class="stepper"><label>睡眠 時間 <span class="hint">昨夜・空欄でも可</span></label><div class="ctrl">
+        <button data-action="bodyStep" data-id="bodySleep" data-d="-0.5">−0.5</button>
+        <input id="bodySleep" inputmode="decimal" value="${esc(todays?.sleep ?? '')}" placeholder="${esc(lastSleep() ?? 7)}">
+        <button data-action="bodyStep" data-id="bodySleep" data-d="0.5">+0.5</button></div>${sleepAvgLine()}</div>
       ${bf !== '' || ui.bfOpen ? `<div class="stepper"><label>体脂肪 % <span class="hint">量れた日だけ</span></label><input id="bodyFat" inputmode="decimal" value="${esc(bf)}" class="field" placeholder="—"></div>`
         : `<button class="chip bf-open" data-action="openBodyFat">＋ 体脂肪</button>`}
       <button class="primary block big" data-action="saveBody">保存</button>
@@ -2167,7 +2196,7 @@ function renderWeight() {
     const prev = list[k + 1];
     const d = prev ? b.weight - prev.weight : null;
     html += `<div class="body-row ${b.date === t ? 'sel' : ''}" data-action="pickBodyDate" data-date="${b.date}"><span class="sub">${fmtDate(b.date)}</span><b>${fmtW(b.weight)}</b>
-      <span class="sub">${d === null ? '' : fmtSigned(d, 1)}${b.bodyFat != null ? ` · ${b.bodyFat}%` : ''}</span>
+      <span class="sub">${d === null ? '' : fmtSigned(d, 1)}${b.bodyFat != null ? ` · ${b.bodyFat}%` : ''}${b.sleep != null ? ` · 😴${b.sleep}h` : ''}</span>
       <button class="x" data-action="deleteBody" data-date="${b.date}" data-f="weight" aria-label="削除">×</button></div>`;
   });
   return html + '</div>';
@@ -2802,7 +2831,11 @@ const actions = {
     if (!date) { toast('日付を入れてください'); return; }
     if (weight < 20 || weight > 300) { toast('体重を確認してください'); return; }
     const bodyFat = bfRaw === '' ? null : round2(num(bfRaw));
-    putBody(date, { weight, bodyFat });
+    const slEl = document.getElementById('bodySleep');
+    const slRaw = slEl ? slEl.value.trim() : '';
+    const sleep = slRaw === '' ? (bodyOf(date)?.sleep ?? null) : round2(num(slRaw));
+    if (sleep !== null && (sleep < 0 || sleep > 16)) { toast('睡眠時間を確認してください'); return; }
+    putBody(date, { weight, bodyFat, sleep });
     ui.bodyDate = null; ui.screen = 'home'; render(); window.scrollTo(0, 0);
     toast(`✓ ${fmtDate(date)} ${fmtW(weight)}kg`);
   },
@@ -2820,7 +2853,8 @@ const actions = {
 
   bodyStep(ds) {
     const el = document.getElementById(ds.id);
-    el.value = fmtW(round2(num(el.value) + Number(ds.d)));
+    const base = el.value.trim() === '' && el.placeholder && !isNaN(num(el.placeholder)) ? num(el.placeholder) : num(el.value); // 空欄なら薄く出ている前回の値から
+    el.value = fmtW(round2(base + Number(ds.d)));
   },
 
   undo() {

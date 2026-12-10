@@ -78,6 +78,14 @@ async function withData(sessions, fn) {
     check('e1rmChange null without 4 weeks of data', none === null, none);
     const j = await p.evaluate(() => [strengthJudge(-2).text, strengthJudge(-5).text, strengthJudge(-8).text]);
     check('strengthJudge thresholds', j.join() === '維持,やや低下,低下', j);
+    // 睡眠：直近7日に3日以上の記録があるときだけ平均を出す（7日より前は数えない）
+    const sl = await p.evaluate(() => {
+      const keep = data.body; const res = [];
+      data.body = [{ date: addDays(today(), -1), sleep: 6 }, { date: addDays(today(), -2), sleep: 6.5 }]; res.push(sleepAvg());
+      data.body.push({ date: addDays(today(), -3), sleep: 5.5 }, { date: addDays(today(), -9), sleep: 2 }); res.push(sleepAvg());
+      data.body = keep; return res;
+    });
+    check('sleepAvg needs 3 days in last 7', sl[0] === null && sl[1].n === 3 && Math.abs(sl[1].avg - 6) < 1e-9, sl);
     // ゴールの見込み：7日平均の線の傾きから到達日を出す
     const fc = await p.evaluate(() => {
       const mk = (perDay, n = 21, start = 70) => Array.from({ length: n }, (_, k) => ({ date: addDays('2030-02-01', k), w: 0, t: start + perDay * k }));
