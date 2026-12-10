@@ -491,7 +491,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10ab'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10ac'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1184,11 +1184,13 @@ const REFS = [
     ['体重は7日平均の線で見る', '体重は週末に増えて平日に減る週のリズムがあり、正常な変動', 'Orsama 2014', '10.1159/000356147'],
     ['睡眠：7時間以上', '減量中に5.5時間睡眠だと、8.5時間より脂肪の減りが55%少なく、筋肉などの減りが60%多い', 'Nedeltcheva 2010', '10.7326/0003-4819-153-7-201010050-00006'],
     ['〃', '大人は毎晩7時間以上（米国睡眠医学会などの合意）', 'Watson 2015', '10.5665/sleep.4716'],
+    ['不足カロリー：1kg ≒ 7700kcal の概算', '体脂肪が多い人では概ね合うが、少ない人では必要な不足はこれより小さい', 'Hall 2008', '10.1038/sj.ijo.0803720'],
+    ['始めの2週間は減りが速く見えるので判定しない', '体の糖（グリコーゲン）は3〜4倍の水と一緒に蓄えられ、減量の始めに数日で抜ける', 'Kreitzman 1992', '10.1093/ajcn/56.1.292S'],
     ['歩数の換算：150kcal ≒ 約5500歩（体重70kgの例）', '普通の速さの歩きは3.5 MET、座っているのは1.3 MET。1分100歩は経験則', 'Ainsworth 2011', '10.1249/MSS.0b013e31821ece12'],
     ['ウエスト身長比 0.5', 'BMIやウエストだけより病気のリスクをよく見分ける', 'Ashwell 2012', '10.1111/j.1467-789X.2011.00952.x'],
   ]},
 ];
-const RULES_OF_THUMB = ['腹筋が見えるかは月1の写真で判断（体脂肪率10〜12%は目安で、研究で決まった数字ではない）', '停滞＝同じ重さで3回伸びていない、1割下げて積み直す', '筋力の低下＝4週で−7%より下（−3%までは推定のぶれ）', 'ペース判定：2週続けて週0.25%未満なら1日150kcal減らす', '1kg ≒ 7700kcal（不足カロリーの概算）', 'ボタンの大きさ：連打は約10mm（Parhi 2006、PubMed外）'];
+const RULES_OF_THUMB = ['腹筋が見えるかは月1の写真で判断（体脂肪率10〜12%は目安で、研究で決まった数字ではない）', '停滞＝同じ重さで3回伸びていない、1割下げて積み直す', '筋力の低下＝4週で−7%より下（−3%までは推定のぶれ）', 'ペース判定：2週続けて週0.25%未満なら1日150kcal減らす', 'ボタンの大きさ：連打は約10mm（Parhi 2006、PubMed外）'];
 
 function renderRefs() {
   let html = subHead('settings', '根拠') + `<div class="lead">アプリの決まりごとと、その元になった研究（PubMed）。押すと論文が開きます</div>`;
@@ -1426,7 +1428,8 @@ function goalForecastCard() {
     msg += `目標日に間に合わせるには週${f.needPct.toFixed(2)}%。`;
     msg += f.needPct > 1 ? '週1%を超えると筋肉が落ちやすいので、ゴールの日か体重を見直す候補です。' : `下の調整ルール（1日150kcal減らすか${stepsText()}）で上げます。`;
   }
-  const early = today() < addDays(PLAN.start, 21) ? '<div class="sub tiny">始めて3週間は水分が抜けて速く見えやすいので、参考程度に。</div>' : '';
+  // 始めは筋肉や肝臓の糖（グリコーゲン）が使われ、その3〜4倍の水と一緒に抜けるので速く見える（Kreitzman 1992, doi:10.1093/ajcn/56.1.292S）
+  const early = today() < addDays(PLAN.start, PACE.settle) ? '<div class="sub tiny">始めて2週間は、体の糖と一緒に水分が抜けて速く見えやすいので参考程度に。</div>' : '';
   return head + `<div class="card">${absLine}<div class="keep-row"><span>今の速さ</span><span class="pace badge ${badge[0]}">${badge[1]}</span><b>週${f.weekPct.toFixed(2)}%</b></div>
     <div class="sub" style="margin-top:6px">${msg}</div>${early}</div>`;
 }
@@ -1498,6 +1501,8 @@ function planNowCard() {
      減量中で体脂肪が少ないほど多めがよく、除脂肪量×2.3〜3.1g（Helms 2014, doi:10.1123/ijsnem.2013-0054）。
      体脂肪を記録していれば除脂肪量からの目安も出す。
    - 不足カロリー：週の減量ペースを 1kg ≒ 7700kcal で1日あたりに直した概算。
+     7700kcal/kg は体脂肪が多い人では概ね合うが、体脂肪が少ない人では実際に必要な不足はこれより小さめ（Hall 2008, doi:10.1038/sj.ijo.0803720）。
+     つまりこの表示は多めに出る側の概算。
      1日500kcalを超える不足は筋量を落としやすい（Murphy & Koehler 2022, doi:10.1111/sms.14075）。 */
 function nutritionCard() {
   const t = today();
@@ -1513,7 +1518,7 @@ function nutritionCard() {
     <div class="keep-row"><span>たんぱく質</span><b>${lo}〜${hi}g / 日</b><span></span></div>
     ${ffm ? `<div class="sub tiny">除脂肪量 ${ffm.toFixed(0)}kg なら ${Math.round(ffm * 2.3 / 5) * 5}〜${Math.round(ffm * 3.1 / 5) * 5}g（減量中・体脂肪が少ないほど多め）</div>` : ''}
     ${deficit ? `<div class="keep-row"><span>不足カロリー</span><b>約${deficit}kcal / 日</b><span></span></div>
-    <div class="sub tiny">週−${ph.pace}%から計算した概算。${deficit > 500 ? '<b style="color:var(--hot)">500kcalを超えると筋肉が落ちやすい</b>' : '500kcal以内なら筋肉を保ちやすい'}</div>` : ''}
+    <div class="sub tiny">週−${ph.pace}%から1kg≒7700kcalで計算した概算（体脂肪が少ない人では実際はやや少なめ）。${deficit > 500 ? '<b style="color:var(--hot)">500kcalを超えると筋肉が落ちやすい</b>' : '500kcal以内なら筋肉を保ちやすい'}</div>` : ''}
   </div>`;
 }
 
