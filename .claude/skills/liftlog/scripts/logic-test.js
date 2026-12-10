@@ -86,6 +86,8 @@ async function withData(sessions, fn) {
       data.body = keep; return res;
     });
     check('sleepAvg needs 3 days in last 7', sl[0] === null && sl[1].n === 3 && Math.abs(sl[1].avg - 6) < 1e-9, sl);
+    const st = await p.evaluate(() => [stepsFor(150, 70), stepsFor(150, 60)]);
+    check('stepsFor: 150kcal ≈ 6000 steps at 70kg, more when lighter', st[0] === 6000 && st[1] > st[0], st);
     // ゴールの見込み：7日平均の線の傾きから到達日を出す
     const fc = await p.evaluate(() => {
       const mk = (perDay, n = 21, start = 70) => Array.from({ length: n }, (_, k) => ({ date: addDays('2030-02-01', k), w: 0, t: start + perDay * k }));

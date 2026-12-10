@@ -491,7 +491,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10aa'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10ab'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1184,6 +1184,7 @@ const REFS = [
     ['体重は7日平均の線で見る', '体重は週末に増えて平日に減る週のリズムがあり、正常な変動', 'Orsama 2014', '10.1159/000356147'],
     ['睡眠：7時間以上', '減量中に5.5時間睡眠だと、8.5時間より脂肪の減りが55%少なく、筋肉などの減りが60%多い', 'Nedeltcheva 2010', '10.7326/0003-4819-153-7-201010050-00006'],
     ['〃', '大人は毎晩7時間以上（米国睡眠医学会などの合意）', 'Watson 2015', '10.5665/sleep.4716'],
+    ['歩数の換算：150kcal ≒ 約5500歩（体重70kgの例）', '普通の速さの歩きは3.5 MET、座っているのは1.3 MET。1分100歩は経験則', 'Ainsworth 2011', '10.1249/MSS.0b013e31821ece12'],
     ['ウエスト身長比 0.5', 'BMIやウエストだけより病気のリスクをよく見分ける', 'Ashwell 2012', '10.1111/j.1467-789X.2011.00952.x'],
   ]},
 ];
@@ -1340,9 +1341,21 @@ function weekAvgFrom(mon, minDays = 1) {
 
 /* 減るペースの判定（目安。研究の数字そのものではなく、よく使われる運用ルール）
    - 週平均どうしを比べる（1日ごとの体重は水分で±1kg動くため）。記録が3日未満の週は比べない
-   - 2週続けて週0.25%未満しか減っていない → 1日150kcal減らすか、歩数を+2000
+   - 2週続けて週0.25%未満しか減っていない → 1日150kcal減らすか、同じ分を歩く（150kcal≒約5500〜6000歩。stepsFor）
    - 週1%より速く減った → 1日150kcal増やす（筋肉を残せる範囲は週0.5〜1%：Helms 2014, doi:10.1186/1550-2783-11-20）
    - 開始から2週間は水分と食べ物の量の変化で大きく減りやすいので「減りすぎ」は出さない */
+/* 歩数とカロリーの換算（目安）
+   - 普通の速さの歩き（時速約4.8km）は 3.5 MET、座っている状態は 1.3 MET（Compendium 2011, doi:10.1249/MSS.0b013e31821ece12）
+   - 1 MET ≒ 体重1kgあたり1時間に1kcal。座っているときより増える分は (3.5−1.3)×体重/60 kcal/分
+   - 普通の速さは1分に約100歩とする（経験則）
+   → 体重70kgなら1000歩で約26kcal。150kcalは約5800歩 */
+function stepsFor(kcal, weight) {
+  const w = weight || PLAN.startWeight;
+  const perMin = (3.5 - 1.3) * w / 60;
+  return Math.round(kcal / perMin * 100 / 500) * 500; // 500歩単位
+}
+function stepsText() { return `歩数を+${stepsFor(150, weekWeightAvg(0).avg ?? weekWeightAvg(1).avg).toLocaleString()}歩`; }
+
 const PACE = { minDays: 3, slow: 0.25, fast: 1.0, settle: 14 };
 
 function weekChange(mon) {
@@ -1361,7 +1374,7 @@ function paceStatus() {
   let judge = null;
   if (last1 === null) judge = null;
   else if (last1 > -PACE.slow && last2 !== null && last2 > -PACE.slow)
-    judge = { cls: 'slow', text: '2週続けて減りが少なめ → 1日150kcal減らすか、歩数を+2000歩' };
+    judge = { cls: 'slow', text: `2週続けて減りが少なめ → 1日150kcal減らすか、${stepsText()}` };
   else if (last1 > -PACE.slow)
     judge = { cls: '', text: '減りが少なめ。水分でも動くので、もう1週このまま様子を見る' };
   else if (last1 < -PACE.fast)
@@ -1411,7 +1424,7 @@ function goalForecastCard() {
   else {
     msg = f.state === 'late' ? `今の速さだと ${fmtDate(f.eta)} ごろ。` : '7日平均の線がほぼ平らです。';
     msg += `目標日に間に合わせるには週${f.needPct.toFixed(2)}%。`;
-    msg += f.needPct > 1 ? '週1%を超えると筋肉が落ちやすいので、ゴールの日か体重を見直す候補です。' : '下の調整ルール（1日150kcal減らすか歩数+2000）で上げます。';
+    msg += f.needPct > 1 ? '週1%を超えると筋肉が落ちやすいので、ゴールの日か体重を見直す候補です。' : `下の調整ルール（1日150kcal減らすか${stepsText()}）で上げます。`;
   }
   const early = today() < addDays(PLAN.start, 21) ? '<div class="sub tiny">始めて3週間は水分が抜けて速く見えやすいので、参考程度に。</div>' : '';
   return head + `<div class="card">${absLine}<div class="keep-row"><span>今の速さ</span><span class="pace badge ${badge[0]}">${badge[1]}</span><b>週${f.weekPct.toFixed(2)}%</b></div>
@@ -1460,7 +1473,7 @@ function renderPlan() {
       <div class="cal-legend"><span><i class="tr"></i>トレーニング</span><span><u>1〜7日</u> 体組成を測る週</span><span><i class="ms">体</i>体脂肪あり</span><span>★ ゴール</span></div>
     </div>
     <details class="others"><summary>調整ルール</summary><div class="sub tiny" style="line-height:1.7">
-      週平均の減りが2週続けて週0.25%未満 → 1日150kcal減らすか歩数+2000。週1%超 → 150kcal増やす（始めて2週間は水分で減りやすいので判定しない）。体組成は毎月1〜7日にジムで、トレーニング後に1回。
+      週平均の減りが2週続けて週0.25%未満 → 1日150kcal減らすか${stepsText()}（同じくらいのカロリー）。週1%超 → 150kcal増やす（始めて2週間は水分で減りやすいので判定しない）。体組成は毎月1〜7日にジムで、トレーニング後に1回。
     </div></details>`;
   return html;
 }
