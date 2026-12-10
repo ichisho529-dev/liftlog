@@ -1053,7 +1053,7 @@ function renderStrength() {
       return `<div class="keep-row"><span>${esc(findExercise(x.id).name)}</span><span class="pace badge ${j.cls}">${j.text}</span><span class="vol-num">${fmtPct(x.ch)}</span></div>`;
     }).join('')}
       <div class="sub tiny" style="margin-top:6px">${worst < E1RM_DROP.bad ? '下がっている種目があります。減量ペースが速すぎないか（1日500kcal超の不足）と、睡眠・疲労を確認'
-        : '減量中でも筋力は保てる（伸ばせる）のが普通。−7%より下がったら減量ペースを見直す合図'}</div></div>`;
+        : '減量中でも筋力は保てる（伸ばせる）のが普通。−8%より下がったら減量ペースを見直す合図'}</div></div>`;
   }
   // グラフが描ける種目（2回以上記録）だけ出す。空の枠を何個も並べない
   const ids = e1rmExerciseIds(), ready = ids.filter(id => e1rmSeries(id).length >= 2);
@@ -1166,7 +1166,7 @@ function editableItems() {
 function applyMenuExercises() { data.exercises = DEFAULT_EXERCISES.concat(data.customExercises); }
 
 /* 根拠（参考文献）：アプリの決まりごとと、その元になった研究。DOI は PubMed で確認したもの
-   研究で決まっていない線引き（停滞は3回、筋力低下は−7% など）は「経験則」としてここにも書く */
+   研究で決まっていない線引き（停滞は3回、など）は「経験則」としてここにも書く */
 const REFS = [
   { area: 'トレーニング', items: [
     ['重量アップ：重い種目は余力0なら据え置き、補助種目は上げる', '限界まで追い込んでも筋肥大の上乗せはほぼ無い', 'Refalo 2023', '10.1007/s40279-022-01784-y'],
