@@ -263,6 +263,10 @@
   .rir-ask .q .sub { font-size: 12px; font-weight: 400; margin-left: 8px; }
   .rir-ask .row button { min-height: 56px; }
   .rir-ask .rir-note { margin-top: 8px; line-height: 1.6; }
+  .photo-card .q { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+  .photo-card .q .sub { font-size: 12px; font-weight: 400; margin-left: 8px; }
+  .photo-card .row { display: flex; gap: 8px; margin-top: 10px; }
+  .photo-card .row button { flex: 1; min-height: 52px; }
   .rir-badge { color: var(--accent); font-weight: 700; margin-right: 8px; font-size: 13px; }
   /* 記録画面 */
   .s-title { margin: 0; font-size: 26px; font-weight: 900; }
@@ -487,7 +491,7 @@ const DEFAULT_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10y'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/10z'; // 設定画面の右上に出す。新しい版になったかの確認用
 const WEEKLY_GOAL = 4; // 週の目標回数
 const STORAGE_KEY = 'liftlog';
 const DATA_VERSION = 1;
@@ -1181,7 +1185,7 @@ const REFS = [
     ['ウエスト身長比 0.5', 'BMIやウエストだけより病気のリスクをよく見分ける', 'Ashwell 2012', '10.1111/j.1467-789X.2011.00952.x'],
   ]},
 ];
-const RULES_OF_THUMB = ['停滞＝同じ重さで3回伸びていない、1割下げて積み直す', '筋力の低下＝4週で−7%より下（−3%までは推定のぶれ）', 'ペース判定：2週続けて週0.25%未満なら1日150kcal減らす', '1kg ≒ 7700kcal（不足カロリーの概算）', 'ボタンの大きさ：連打は約10mm（Parhi 2006、PubMed外）'];
+const RULES_OF_THUMB = ['腹筋が見えるかは月1の写真で判断（体脂肪率10〜12%は目安で、研究で決まった数字ではない）', '停滞＝同じ重さで3回伸びていない、1割下げて積み直す', '筋力の低下＝4週で−7%より下（−3%までは推定のぶれ）', 'ペース判定：2週続けて週0.25%未満なら1日150kcal減らす', '1kg ≒ 7700kcal（不足カロリーの概算）', 'ボタンの大きさ：連打は約10mm（Parhi 2006、PubMed外）'];
 
 function renderRefs() {
   let html = subHead('settings', '根拠') + `<div class="lead">アプリの決まりごとと、その元になった研究（PubMed）。押すと論文が開きます</div>`;
@@ -1395,7 +1399,9 @@ function goalForecastCard() {
   const goalW = weeks[weeks.length - 1].target;
   const f = goalForecast(weightTrend(28), goalW, PLAN.goal);
   const head = `<h2>ゴールの見込み <span class="sub tiny">計画の最終週 ${goalW.toFixed(1)}kg</span></h2>`;
-  if (!f) return head + `<div class="card"><div class="sub">体重の記録が10日分ほどたまると、7日平均の線の速さから見込みを出します。</div></div>`;
+  const ab = lastAbsCheck();
+  const absLine = ab ? `<div class="sub tiny">前回の写真（${fmtDate(ab.date)}）：腹筋は「${ABS_LABELS[ab.abs]}」</div>` : '';
+  if (!f) return head + `<div class="card">${absLine}<div class="sub">体重の記録が10日分ほどたまると、7日平均の線の速さから見込みを出します。</div></div>`;
   const badge = { reached: ['good', '到達'], ontime: ['good', '間に合う'], late: ['slow', '遅れ'], flat: ['slow', '減っていない'] }[f.state];
   let msg = '';
   if (f.state === 'reached') msg = '目標体重に届いています。腹筋が見えているかは写真で判断します。';
@@ -1406,7 +1412,7 @@ function goalForecastCard() {
     msg += f.needPct > 1 ? '週1%を超えると筋肉が落ちやすいので、ゴールの日か体重を見直す候補です。' : '下の調整ルール（1日150kcal減らすか歩数+2000）で上げます。';
   }
   const early = today() < addDays(PLAN.start, 21) ? '<div class="sub tiny">始めて3週間は水分が抜けて速く見えやすいので、参考程度に。</div>' : '';
-  return head + `<div class="card"><div class="keep-row"><span>今の速さ</span><span class="pace badge ${badge[0]}">${badge[1]}</span><b>週${f.weekPct.toFixed(2)}%</b></div>
+  return head + `<div class="card">${absLine}<div class="keep-row"><span>今の速さ</span><span class="pace badge ${badge[0]}">${badge[1]}</span><b>週${f.weekPct.toFixed(2)}%</b></div>
     <div class="sub" style="margin-top:6px">${msg}</div>${early}</div>`;
 }
 
@@ -1686,6 +1692,7 @@ function renderHome() {
   html += renderWeek();
   html += `<div class="tiles">${renderBodyTile()}${renderWaistTile()}${renderPlanTile()}${renderSetsTile()}</div>`;
   html += renderLiftsStrip();
+  html += photoCard();
 
   const days = daysSince(data.lastExportAt);
   if (data.sessions.length >= 3 && (days === null || days >= 7) && !syncTarget().token) {
@@ -1698,6 +1705,21 @@ function renderHome() {
     html += `<button class="block ghost" data-action="reopenSession" data-id="${last.id}">＋ 今日の記録に追加（${esc(findTemplate(last.templateId).name)}）</button>`;
   }
   return html;
+}
+
+/* 月1の写真（腹筋の確認）
+   - 腹筋が見えるかは体脂肪で決まり、体重やウエストの数字だけでは判断できない。最後は見た目で判断する（経験則）
+   - 写真そのものは写真アプリに残す（アプリに入れると保存領域を圧迫するため）。アプリには見え方の3段階だけ記録する
+   - 記録はその日の体の記録（body）に abs: 0/1/2 として入れる（日付ごとに同期される） */
+const ABS_LABELS = ['見えない', 'うっすら', '見える'];
+function lastAbsCheck() { return sortedBody().find(b => b.abs != null) || null; }
+function photoCard() {
+  const t = today(), last = lastAbsCheck();
+  if (last && last.date.slice(0, 7) === t.slice(0, 7)) return '';
+  if (t < PLAN.start || t > PLAN.goal) return '';
+  return `<div class="card photo-card"><div class="q">📷 今月の写真<span class="sub">腹筋の確認</span></div>
+    <div class="sub tiny">朝・トイレの後・同じ場所と明かりで、正面と横を撮る。撮ったら見え方を選ぶ（写真は写真アプリに残す）。${last ? `前回 ${fmtDate(last.date)}：${ABS_LABELS[last.abs]}` : ''}</div>
+    <div class="row">${ABS_LABELS.map((l, v) => `<button data-action="setAbs" data-v="${v}">${l}</button>`).join('')}</div></div>`;
 }
 
 // 今日のトレーニング後：次にこのメニューをやるとき重さを上げる種目（ダブルプログレッションの結果）
@@ -2810,12 +2832,23 @@ const actions = {
     requestSync();
   },
 
+  setAbs(ds) {
+    const t = today(), had = bodyOf(t);
+    putBody(t, { abs: Number(ds.v) });
+    render(); requestSync();
+    undoToast(`今月の写真：${ABS_LABELS[Number(ds.v)]}`, () => {
+      const b = bodyOf(t); if (!b) return;
+      delete b.abs;
+      if (!had) { data.body = data.body.filter(x => x !== b); deletedMarks().body[t] = Date.now(); } // この操作で作った記録なら消す（同期済みでも戻ってこないよう削除の印を付ける）
+    });
+  },
+
   deleteBody(ds) {
     const b = bodyOf(ds.date);
     if (!b) return;
     const before = { ...b };
     if (ds.f === 'waist') delete b.waist; else { b.weight = null; b.bodyFat = null; }
-    if (b.weight == null && b.waist == null) { data.body = data.body.filter(x => x !== b); deletedMarks().body[ds.date] = Date.now(); }
+    if (b.weight == null && b.waist == null && b.abs == null && b.sleep == null) { data.body = data.body.filter(x => x !== b); deletedMarks().body[ds.date] = Date.now(); }
     save(); render();
     undoToast(`${fmtDate(ds.date)} を削除`, () => {
       delete deletedMarks().body[ds.date];
