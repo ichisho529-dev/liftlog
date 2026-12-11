@@ -377,6 +377,8 @@
   .set-body { padding: 4px 0 16px; }
   .plan-set { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; font-size: 15px; }
   .plan-set .hint { color: var(--sub); font-size: 12px; }
+  .pace-pick { gap: 6px; }
+  .pace-pick button { min-width: 0; padding: 0 2px; }
   .plate-chip { min-width: 52px; justify-content: center; }
   .d-sets { font-family: var(--num); font-size: 18px; }
   .d-sets .sub, .d-sets .down { font-family: system-ui, sans-serif; font-size: 13px; }
@@ -538,7 +540,7 @@ const RETIRED_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/10ap'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/11a'; // 設定画面の右上に出す。新しい版になったかの確認用
 // 週の回数：3回で達成、4回で満点（習慣の目標は週3〜4回で合意。ジムに入会したばかりの人は週4回以上を6週間続けると習慣になった：
 // Kaushal 2015, doi:10.1007/s10865-015-9640-7。3回を「達成」にしたのは選択）
 const WEEKLY_MIN = 3;
@@ -1070,7 +1072,7 @@ function e1rmChange(series) {
 
 /* 減量中の筋力維持の判定
    減量中でも筋力は伸び続けることが多い（Murphy & Koehler 2022, doi:10.1111/sms.14075）。
-   なので推定1RMがはっきり下がっていたら、減量ペース（1日500kcal超の不足）か疲労を疑う合図にする。
+   なので推定1RMがはっきり下がっていたら、減量ペースか疲労を疑う合図にする（ペースを0.1%下げる候補を出す。下げ幅は経験則）。
    線引きは測定のぶれから決める：1RMを測り直したときのぶれ（変動係数）は中央値4.2%（Grgic 2020, doi:10.1186/s40798-020-00260-z）
    - −4% まで：1回分のぶれの範囲 →「維持」
    - −8% より下：2つの値の差のぶれ（4.2%×√2≒5.9%）の1.28倍≒7.6%を超える＝8割の確からしさで本当の低下 →「低下」
@@ -1113,7 +1115,7 @@ function renderStrength() {
       const j = strengthJudge(x.ch);
       return `<div class="keep-row"><span>${esc(findExercise(x.id).name)}</span><span class="pace badge ${j.cls}">${j.text}</span><span class="vol-num">${fmtPct(x.ch)}</span></div>`;
     }).join('')}
-      <div class="sub tiny" style="margin-top:6px">${worst < E1RM_DROP.bad ? '下がっている種目があります。減量ペースが速すぎないか（1日500kcal超の不足）と、睡眠・疲労を確認'
+      <div class="sub tiny" style="margin-top:6px">${worst < E1RM_DROP.bad ? `下がっている種目があります。睡眠・疲労を確認し、減量ペースを0.1%下げる候補（今は週${plan().pace}%・設定 → プラン）`
         : '減量中でも筋力は保てる（伸ばせる）のが普通。−8%より下がったら減量ペースを見直す合図'}</div></div>`;
   }
   // グラフが描ける種目（2回以上記録）だけ出す。空の枠を何個も並べない
@@ -1297,8 +1299,10 @@ const REFS = [
   ]},
   { area: '減量', items: [
     ['減量中のセット数は減らさない（増やしても上乗せは無い）', '減量中のトレーニング経験者で、1種目3セットと5セットで除脂肪量の減り方は同じ', 'Roth 2023', '10.1111/sms.14237'],
-    ['減量ペース：週0.5〜1%', '筋肉を残すための推奨ペース', 'Helms 2014', '10.1186/1550-2783-11-20'],
-    ['不足は1日500kcalまで／筋力維持チェック', '減量中も筋力は伸びるが、500kcal超の不足で筋量の増加が止まる', 'Murphy & Koehler 2022', '10.1111/sms.14075'],
+    ['減量ペース：週0.5〜1%から設定で選ぶ', '筋肉を残すための推奨ペース', 'Helms 2014', '10.1186/1550-2783-11-20'],
+    ['〃 週0.7%なら筋肉を増やしながら減らせる', '週0.7%と約1%（目標1.4%）で比べると、0.7%の群は除脂肪量が2.1%増え、約1%の群は変わらなかった。除脂肪量と1RMを伸ばしたいなら週0.7%と結論（競技選手24人・筋トレ週4回）', 'Garthe 2011', '10.1123/ijsnem.21.2.97'],
+    ['〃 残り4週間で遅れたら週1%まで', '同じ研究で、約1%で約5週間減らした群も除脂肪量は保たれた', 'Garthe 2011', '10.1123/ijsnem.21.2.97'],
+    ['不足が1日500kcalを超えたら推定1RMで見張る', '減量中も筋力は伸びるが、500kcal超の不足で筋量の増加が止まる', 'Murphy & Koehler 2022', '10.1111/sms.14075'],
     ['減量ペース・たんぱく質（専門家の指針のまとめ）', '73の声明の集計：脂肪の減りは週0.5〜1.0kg、不足は1日250〜1000kcal、たんぱく質は1.6〜2.4g/kg', 'Delany 2025', '10.1007/s40279-025-02285-4'],
     ['たんぱく質：体重×2.0〜2.4g（減量中）', '体脂肪が少なく筋トレをしている人の減量中は、1.9〜3.2g/kg で除脂肪量を最も保てる（ISSN の声明）', 'Aragon 2026', '10.1080/15502783.2026.2740266'],
     ['〃（減量中でなければ1.6〜2.2gで足りる）', '1.6g/kg/日を超えると上積みがほぼ無い', 'Morton 2018', '10.1136/bjsports-2017-097608'],
@@ -1321,7 +1325,9 @@ const REFS = [
 const RULES_OF_THUMB = [
   '腹筋が見えるかは月1の写真で判断（体脂肪率10〜12%は目安で、研究で決まった数字ではない）。撮り方（朝・同じ場所と明かり・正面と横）も慣習',
   '停滞＝同じ回数範囲で3回伸びていない（「3回」は経験則。1割下げる幅は調査の範囲内）',
-  'ペース判定：2週続けて週0.25%未満なら遅い、週1%超なら速い（1%は Helms 2014 の上限、0.25%と「2週」は経験則）',
+  'ペース判定：2週続けて目標ペースの半分未満なら遅い（週0.5%なら0.25%、0.7%なら0.35%）、週1%超なら速い（1%は Helms 2014 の上限、「半分」と「2週」は経験則）',
+  '残り4週間で計画より1kg以上重ければ週1%まで上げる：「4週間」「1kg」は選択（Garthe 2011 で約1%の群が除脂肪量を保てたのは約5週間）',
+  '推定1RMがはっきり下がったら、ペースを0.1%下げる候補（下げ幅は経験則）',
   'ペース判定は記録が3日以上ある週だけ、開始から2週間は判定しない（日数は経験則）',
   '調整の幅：1日150kcal（経験則）',
   '体重の7日平均の線は、7日間に2日以上の記録がある日だけ引く（経験則）',
@@ -1445,17 +1451,24 @@ function checkSet(exerciseId, w, r, exceptSessionId) {
 }
 
 /* 減量プラン：開始日から目標日まで、毎週決まった割合で体重を減らす
-   - 開始日・目標日・目標のひとことは個人の情報なので、コードには書かない（このファイルは公開される）。
-     設定画面で入れると data.settings.plan = { start, goal, goalText } に入り、この端末と同期先の非公開リポジトリにだけ保存される
+   - 開始日・目標日・目標のひとこと・ペースは個人の情報なので、コードには書かない（このファイルは公開される）。
+     設定画面で入れると data.settings.plan = { start, goal, goalText, pace } に入り、この端末と同期先の非公開リポジトリにだけ保存される
    - 開始日を入れていなければ、最初の記録（トレーニングか体の記録）の日。
      目標日を入れていなければ開始から26週間後を仮に使い、プラン画面とホームに「目標日を設定」と出す
    - 開始体重：最初の7日間の体重の平均。その週に記録が無ければ開始日以降で最初の体重（無ければ最後の体重、1つも無ければ仮に70kg）
-   - pace: 1週間に減らす体重の割合（%）。週ごとの目標体重はこれを積み重ねて計算する
-   - 最後まで週0.5%：1日の不足は約400kcal。約500kcal以上の不足は筋肉の増加を妨げる（Murphy 2022）ので、その手前に収める
+   - pace: 1週間に減らす体重の割合（%）。週ごとの目標体重はこれを積み重ねて計算する。
+     設定で 0.5〜1% から選ぶ（筋肉を残せる範囲は週0.5〜1%：Helms 2014, doi:10.1186/1550-2783-11-20）。選んでいなければ 0.5%
+     - 0.5%：1日の不足は約400kcal。約500kcal以上の不足は筋肉の増加を妨げる（Murphy 2022, doi:10.1111/sms.14075）ので、その手前に収まる
+     - 0.7%：週0.7%と約1%で比べた研究で、0.7%の群は除脂肪量が2.1%増えた（摂取カロリーは19%減。Garthe 2011, doi:10.1123/ijsnem.21.2.97）。
+       1日の不足は500kcalを少し超えるので、推定1RMの4週間の変化で筋力が落ちていないかを見張る
+     - ペースを変えると、開始からの目標の線ごと引き直す（過去の週の目標も変わる。仕組みを単純にするための選択）
    - 最後の8週間を「仕上げ」に分ける（全体が16週間に満たなければ分けない）。8週間は区切りの目安で、研究の数字ではない
+   - 残り4週間で計画より1kg以上重ければ、週1%まで上げてよい（ゴールの見込みに出す）。
+     同じ研究で、約1%で約5週間減らした群も除脂肪量は保たれた（Garthe 2011）。「4週間」「1kg」は選択
    - 腹筋が見え始める体脂肪率に、研究で確かめられた値は無い（よく言われる数字は経験則）。数字より月1の写真で判断する
    - 休み期間は分けない（どんな週でも習慣を続ける方針） */
-const PLAN_RULE = { pace: 0.5, defaultWeeks: 26, finishDays: 56, fallbackWeight: 70 };
+const PLAN_RULE = { pace: 0.5, paces: [0.5, 0.6, 0.7, 0.8, 1.0], defaultWeeks: 26, finishDays: 56, fallbackWeight: 70, catchUpDays: 28, catchUpKg: 1, catchUpMax: 1.0 };
+function planPace(s) { return PLAN_RULE.paces.includes(s?.pace) ? s.pace : PLAN_RULE.pace; }
 
 function parseIso(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); }
 function addDays(iso, n) { const d = parseIso(iso); d.setDate(d.getDate() + n); return isoDate(d); }
@@ -1475,19 +1488,20 @@ function firstRecordDate() {
 let planCache = null;
 function plan() {
   const s = data.settings.plan || {}, first = firstRecordDate(), t = today();
-  const key = [s.start, s.goal, s.goalText, first, t].join('|');
+  const key = [s.start, s.goal, s.goalText, s.pace, first, t].join('|');
   if (planCache?.key === key) return planCache;
   const start = s.start || first || t;
   const isSet = !!s.goal && s.goal > start;
   const goal = isSet ? s.goal : addDays(start, PLAN_RULE.defaultWeeks * 7);
-  const main = { name: '本番', from: start, pace: PLAN_RULE.pace, color: '#1f3d2c',
+  const pace = planPace(s);
+  const main = { name: '本番', from: start, pace, color: '#1f3d2c',
     note: '水平・垂直・脚の3日を順番に。週3回で達成、4回で満点。重量か回数を少しずつ伸ばす。どんな週でも最低ライン1回は行く' };
   const phases = daysBetween(start, goal) >= PLAN_RULE.finishDays * 2
     ? [{ ...main, to: addDays(goal, -PLAN_RULE.finishDays) },
-       { name: '仕上げ', from: addDays(goal, -PLAN_RULE.finishDays + 1), to: goal, pace: PLAN_RULE.pace, color: '#1f3540',
-         note: '同じ内容を続ける。月1の写真で腹筋が見えたら続けるか判断。目標日のあと1〜2週間かけて維持カロリーへ' }]
+       { name: '仕上げ', from: addDays(goal, -PLAN_RULE.finishDays + 1), to: goal, pace, color: '#1f3540',
+         note: '同じ内容を続ける。残り4週間で計画より1kg以上重ければ、週1%まで上げてよい。腹筋が写真で見えたら続けるか判断。目標日のあと1〜2週間で維持カロリーへ' }]
     : [{ ...main, to: goal }];
-  return planCache = { key, start, goal, isSet, goalText: s.goalText || '', phases };
+  return planCache = { key, start, goal, isSet, goalText: s.goalText || '', pace, phases };
 }
 function phaseOf(iso) { return plan().phases.find(p => p.from <= iso && iso <= p.to) || null; }
 
@@ -1518,7 +1532,7 @@ function weekAvgFrom(mon, minDays = 1) {
 
 /* 減るペースの判定（目安。研究の数字そのものではなく、よく使われる運用ルール）
    - 週平均どうしを比べる（1日ごとの体重は水分で±1kg動くため）。記録が3日未満の週は比べない
-   - 2週続けて週0.25%未満しか減っていない → 1日150kcal減らすか、同じ分を歩く（150kcal≒約7500歩。stepsFor）
+   - 2週続けて目標ペースの半分未満しか減っていない（週0.5%なら0.25%、0.7%なら0.35%）→ 1日150kcal減らすか、同じ分を歩く（150kcal≒約7500歩。stepsFor）
    - 週1%より速く減った → 1日150kcal増やす（筋肉を残せる範囲は週0.5〜1%：Helms 2014, doi:10.1186/1550-2783-11-20）
    - 開始から2週間は水分と食べ物の量の変化で大きく減りやすいので「減りすぎ」は出さない */
 /* 歩数とカロリーの換算（目安）
@@ -1534,7 +1548,8 @@ function stepsFor(kcal, weight) {
 }
 function stepsText() { return `歩数を+${stepsFor(150, weekWeightAvg(0).avg ?? weekWeightAvg(1).avg).toLocaleString()}歩`; }
 
-const PACE = { minDays: 3, slow: 0.25, fast: 1.0, settle: 14 };
+const PACE = { minDays: 3, slowRatio: 0.5, fast: 1.0, settle: 14 };
+function slowPct(pace) { return +(pace * PACE.slowRatio).toFixed(2); } // 「減りが少なめ」の線（目標ペースの半分）
 
 function weekChange(mon) {
   const cur = weekAvgFrom(mon, PACE.minDays), prev = weekAvgFrom(addDays(mon, -7), PACE.minDays);
@@ -1548,12 +1563,13 @@ function paceStatus() {
   const last2 = weekChange(addDays(thisMon, -14));       // 先々週（確定）
   const ph = phaseOf(today());
   const goal = ph ? ph.pace : null;
+  const slow = slowPct(goal ?? plan().pace);
   const settled = daysBetween(plan().start, addDays(thisMon, -7)) >= PACE.settle;
   let judge = null;
   if (last1 === null) judge = null;
-  else if (last1 > -PACE.slow && last2 !== null && last2 > -PACE.slow)
+  else if (last1 > -slow && last2 !== null && last2 > -slow)
     judge = { cls: 'slow', text: `2週続けて減りが少なめ → 1日150kcal減らすか、${stepsText()}` };
-  else if (last1 > -PACE.slow)
+  else if (last1 > -slow)
     judge = { cls: '', text: '減りが少なめ。水分でも動くので、もう1週このまま様子を見る' };
   else if (last1 < -PACE.fast)
     judge = settled ? { cls: 'fast', text: '減りすぎ（週1%超） → 1日150kcal増やす' }
@@ -1587,6 +1603,18 @@ function goalForecast(trend, goalW, goalDate) {
   return { state: eta <= goalDate ? 'ontime' : 'late', now, weekPct, needPct, eta };
 }
 
+/* 残り4週間の追い上げ：今週の計画の体重より1kg以上重ければ、間に合う割合（週1%まで）に上げてよい
+   extra：今の減る速さ（7日平均の線）から、必要な速さにするために1日あと何kcal減らすか（1kg≒7700kcalの概算） */
+function catchUp(f, weeks, t = today()) {
+  const P = plan();
+  if (!f || t > P.goal || daysBetween(t, P.goal) > PLAN_RULE.catchUpDays) return null;
+  const wk = weeks.find(x => x.mon === mondayOf(t));
+  const behind = wk ? f.now - wk.target : 0;
+  if (behind < PLAN_RULE.catchUpKg) return null;
+  const extra = Math.round(f.now * Math.max(0, f.needPct - Math.max(0, f.weekPct)) / 100 * 7700 / 7 / 10) * 10;
+  return { behind, extra };
+}
+
 function goalForecastCard() {
   const weeks = planWeeks();
   const goalW = weeks[weeks.length - 1].target;
@@ -1602,7 +1630,10 @@ function goalForecastCard() {
   else {
     msg = f.state === 'late' ? `今の速さだと ${fmtDate(f.eta)} ごろ。` : '7日平均の線がほぼ平らです。';
     msg += `${fmtMD(plan().goal)}に間に合わせるには週${f.needPct.toFixed(2)}%。`;
-    msg += f.needPct > 1 ? '週1%を超えると筋肉が落ちやすいので、ゴールの日か体重を見直す候補です。' : `下の調整ルール（1日150kcal減らすか${stepsText()}）で上げます。`;
+    const c = catchUp(f, weeks);
+    if (f.needPct > PLAN_RULE.catchUpMax) msg += '週1%を超えると筋肉が落ちやすいので、ゴールの日か体重を見直す候補です。';
+    else if (c) msg += `残り4週間で計画より${c.behind.toFixed(1)}kg重いので、週${f.needPct.toFixed(2)}%まで上げてよい（1日あと約${c.extra}kcal減らす。約1%で5週間なら除脂肪量は保てた：Garthe 2011）。`;
+    else msg += `下の調整ルール（1日150kcal減らすか${stepsText()}）で上げます。`;
   }
   // 始めは筋肉や肝臓の糖（グリコーゲン）が使われ、その3〜4倍の水と一緒に抜けるので速く見える（Kreitzman 1992, doi:10.1093/ajcn/56.1.292S）
   const early = today() < addDays(plan().start, PACE.settle) ? '<div class="sub tiny">始めて2週間は、体の糖と一緒に水分が抜けて速く見えやすいので参考程度に。</div>' : '';
@@ -1654,7 +1685,7 @@ function renderPlan() {
       <div class="cal-legend"><span><i class="tr"></i>トレーニング</span><span><u>1〜7日</u> 体組成を測る週</span><span><i class="ms">体</i>体脂肪あり</span><span>★ ゴール</span></div>
     </div>
     <details class="others"><summary>調整ルール</summary><div class="sub tiny" style="line-height:1.7">
-      週平均の減りが2週続けて週0.25%未満 → 1日150kcal減らすか${stepsText()}（同じくらいのカロリー）。週1%超 → 150kcal増やす（始めて2週間は水分で減りやすいので判定しない）。体組成は毎月1〜7日にジムの体組成計で、トレーニング後に1回。
+      週平均の減りが2週続けて週${slowPct(P.pace)}%未満（目標の半分） → 1日150kcal減らすか${stepsText()}（同じくらいのカロリー）。週1%超 → 150kcal増やす（始めて2週間は水分で減りやすいので判定しない）。推定1RMがはっきり下がったら、ペースを0.1%下げる候補。体組成は毎月1〜7日にジムの体組成計で、トレーニング後に1回。
     </div></details>`;
   return html;
 }
@@ -1684,7 +1715,9 @@ function planNowCard() {
    - 不足カロリー：週の減量ペースを 1kg ≒ 7700kcal で1日あたりに直した概算。
      7700kcal/kg は体脂肪が多い人では概ね合うが、体脂肪が少ない人では実際に必要な不足はこれより小さめ（Hall 2008, doi:10.1038/sj.ijo.0803720）。
      つまりこの表示は多めに出る側の概算。
-     1日500kcalを超える不足は筋量を落としやすい（Murphy & Koehler 2022, doi:10.1111/sms.14075）。 */
+     1日500kcalを超える不足は筋量の増加を止めやすい（Murphy & Koehler 2022, doi:10.1111/sms.14075）。
+     ただし週0.7%（摂取カロリー−19%）で除脂肪量が増えた研究もある（Garthe 2011, doi:10.1123/ijsnem.21.2.97）ので、
+     ペースが週0.7%までなら赤くせず「推定1RMで見張る」と出す。それより速いときだけ赤くする */
 function nutritionCard() {
   const t = today();
   const w = weekAvgFrom(mondayOf(t)) ?? weekAvgFrom(addDays(mondayOf(t), -7)) ?? sortedBody().find(b => b.weight != null)?.weight;
@@ -1699,7 +1732,9 @@ function nutritionCard() {
     <div class="keep-row"><span>たんぱく質</span><b>${lo}〜${hi}g / 日</b><span></span></div>
     ${ffm ? `<div class="sub tiny">除脂肪量 ${ffm.toFixed(0)}kg なら ${Math.round(ffm * 2.3 / 5) * 5}〜${Math.round(ffm * 3.1 / 5) * 5}g（減量中・体脂肪が少ないほど多め）</div>` : ''}
     ${deficit ? `<div class="keep-row"><span>不足カロリー</span><b>約${deficit}kcal / 日</b><span></span></div>
-    <div class="sub tiny">週−${ph.pace}%から1kg≒7700kcalで計算した概算（体脂肪が少ない人では実際はやや少なめ）。${deficit > 500 ? '<b style="color:var(--hot)">500kcalを超えると筋肉が落ちやすい</b>' : '500kcal以内なら筋肉を保ちやすい'}</div>` : ''}
+    <div class="sub tiny">週−${ph.pace}%から1kg≒7700kcalで計算した概算（体脂肪が少ない人では実際はやや少なめ）。${deficit <= 500 ? '500kcal以内なら筋肉を保ちやすい'
+      : ph.pace <= 0.7 ? '500kcalを超えるが、週0.7%までは除脂肪量が増えた研究あり（Garthe 2011）。推定1RMが下がらないか見張る'
+      : '<b style="color:var(--hot)">500kcalを超えると筋肉が落ちやすい。推定1RMが下がったらペースを下げる</b>'}</div>` : ''}
   </div>`;
 }
 
@@ -2483,9 +2518,12 @@ function renderSettings() {
       <div class="chips">${PLATE_CHOICES.map(p => `<button class="chip plate-chip ${data.settings.plates.includes(p) ? 'primary' : ''}" data-action="togglePlate" data-p="${p}">${fmtW(p)}</button>`).join('')}</div>`)}
     ${setRow('height', '身長', data.settings.height ? `${data.settings.height}cm` : '未', `
       <div class="stepper"><label>身長 cm <span class="hint">ウエスト身長比に使う</span></label><input id="heightCm" class="field" inputmode="decimal" value="${data.settings.height ?? ''}" placeholder="—"></div>`)}
-    ${setRow('plan', 'プラン', P.isSet ? `${fmtMD(P.start)}〜${fmtMD(P.goal)}` : '未', `
+    ${setRow('plan', 'プラン', P.isSet ? `${fmtMD(P.start)}〜${fmtMD(P.goal)} · 週${P.pace}%` : '未', `
       <div class="plan-set"><span>開始日<span class="hint">空なら最初の記録の日</span></span>${datePill('id="planStart"', ps.start || '', ps.start ? undefined : `${fmtDate(P.start)} 自動`)}</div>
       <div class="plan-set"><span>目標日</span>${datePill('id="planGoal"', ps.goal || '', ps.goal ? undefined : '未設定')}</div>
+      <div class="plan-set"><span>週のペース<span class="hint">体重の何%を1週間で減らすか</span></span></div>
+      <div class="row pace-pick">${PLAN_RULE.paces.map(v => `<button class="${P.pace === v ? 'primary' : ''}" data-action="setPlanPace" data-v="${v}" aria-label="週${v}%">${v}%</button>`).join('')}</div>
+      <div class="sub tiny" style="margin:6px 0 4px">0.5〜1%が筋肉を残せる範囲。0.7%では除脂肪量が増えた研究があります（根拠）。変えると目標の線を開始から引き直します。</div>
       <div class="stepper" style="margin-top:10px"><label>目標のひとこと <span class="hint">プラン画面の見出し</span></label><input id="planGoalText" class="field" maxlength="40" value="${esc(ps.goalText || '')}" placeholder="例：腹筋が見える"></div>
       <div class="sub tiny">ここに入れた内容は、この iPhone と同期先の非公開リポジトリにだけ保存されます（公開しているアプリのコードには入りません）。</div>`)}
     <button class="set-link" data-action="nav" data-to="menu"><span>メニュー編集</span><span class="v">${data.customTemplates ? '編集済み' : ''} ›</span></button>
@@ -2729,6 +2767,14 @@ const actions = {
   },
 
   setKeepAwake(ds) { data.settings.keepAwake = ds.v === '1'; save(); render(); },
+
+  // 減量ペース（個人の設定なので data.settings.plan にだけ保存する）
+  setPlanPace(ds) {
+    const v = Number(ds.v);
+    if (!PLAN_RULE.paces.includes(v)) return;
+    data.settings.plan = { ...(data.settings.plan || {}), pace: v };
+    save(); render(); toast(`週${v}%で引き直しました`);
+  },
 
   setRestMode(ds) {
     data.settings.restMode = ds.mode;

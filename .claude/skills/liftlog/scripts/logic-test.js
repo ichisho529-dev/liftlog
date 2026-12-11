@@ -127,6 +127,37 @@ async function withData(sessions, fn) {
       pl.auto.start === '2030-02-03' && Math.abs(pl.autoW - 79.5) < 1e-9 && pl.laterW === 77, pl);
     const e = await p.evaluate(() => [e1rm(100, 1), e1rm(100, 5), e1rm(100, 10), e1rm(100, 11), e1rm(0, 5)]);
     check('e1rm: 1rep=weight, Epley ≤10, null >10', e[0] === 100 && Math.abs(e[1] - 116.667) < 0.01 && Math.abs(e[2] - 133.333) < 0.01 && e[3] === null && e[4] === null, e);
+    // 減量ペース：設定の値（0.5〜1%の選択肢）を使い、選んでいなければ0.5%。「減りが少なめ」の線は目標の半分
+    const pc = await p.evaluate(() => {
+      const keep = { plan: data.settings.plan, body: data.body, sessions: data.sessions }, res = {};
+      data.sessions = []; data.body = [{ date: '2030-01-07', weight: 70 }];
+      data.settings.plan = { start: '2030-01-07', goal: '2030-07-31' }; res.def = plan().pace; const w5 = planWeeks();
+      data.settings.plan = { start: '2030-01-07', goal: '2030-07-31', pace: 0.7 }; res.phases7 = plan().phases.map(x => x.pace); const w7 = planWeeks();
+      data.settings.plan = { start: '2030-01-07', goal: '2030-07-31', pace: 3 }; res.bad = plan().pace;
+      res.slow = [slowPct(0.5), slowPct(0.7), slowPct(1)];
+      res.n = w7.length; res.last7 = w7[w7.length - 1].target; res.last5 = w5[w5.length - 1].target;
+      data.settings.plan = keep.plan; data.body = keep.body; data.sessions = keep.sessions;
+      return res;
+    });
+    check('pace from settings (default 0.5, invalid → 0.5), all phases use it', pc.def === 0.5 && pc.bad === 0.5 && pc.phases7.join() === '0.7,0.7', pc);
+    check('weekly targets compound at the chosen pace',
+      pc.n === 30 && Math.abs(pc.last7 - 70 * Math.pow(0.993, 29)) < 1e-9 && Math.abs(pc.last5 - 70 * Math.pow(0.995, 29)) < 1e-9, pc);
+    check('slow line = half the pace', pc.slow.join() === '0.25,0.35,0.5', pc.slow);
+    // 残り4週間の追い上げ：今週の計画の体重より1kg以上重いときだけ。それより前・1kg未満は出さない
+    const cu = await p.evaluate(() => {
+      const keep = data.settings.plan, res = {};
+      const f = now => ({ state: 'late', now, weekPct: 0.3, needPct: 0.9 });
+      data.settings.plan = { start: addDays(today(), -120), goal: addDays(today(), 20), pace: 0.7 };
+      let weeks = planWeeks(), wk = weeks.find(x => x.mon === mondayOf(today()));
+      res.behind = catchUp(f(wk.target + 1.5), weeks); res.close = catchUp(f(wk.target + 0.5), weeks);
+      data.settings.plan = { start: addDays(today(), -120), goal: addDays(today(), 60), pace: 0.7 };
+      weeks = planWeeks(); wk = weeks.find(x => x.mon === mondayOf(today()));
+      res.early = catchUp(f(wk.target + 1.5), weeks);
+      data.settings.plan = keep;
+      return res;
+    });
+    check('catch-up only in the last 4 weeks and ≥1kg behind',
+      cu.behind && Math.abs(cu.behind.behind - 1.5) < 1e-9 && cu.behind.extra > 0 && cu.close === null && cu.early === null, cu);
   });
   // メニュー（2026-12-10〜）：水平→垂直→脚の3日。週のセット数（補助0.5）と、前のメニューからローテーションを引き継ぐこと
   await withData([], async p => {
