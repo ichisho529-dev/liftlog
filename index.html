@@ -136,6 +136,7 @@
   .lift { display: flex; flex-direction: column; align-items: flex-start; }
   .l-name { font-family: var(--num); font-size: 12px; letter-spacing: .08em; color: var(--sub); }
   .l-val { font-family: var(--num); font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .l-val small { font-size: 12px; font-weight: 600; color: var(--sub); margin-left: 2px; }
   .l-ch { font-size: 12px; color: var(--sub); }
   .warn.block { text-align: left; border: none; min-height: 44px; }
   .stepper .field {
@@ -303,6 +304,15 @@
   .progress .chip { flex: none; background: var(--ok); color: #032b1c; font-weight: 800; border-color: transparent; }
   .stepper { margin-bottom: 10px; }
   .stepper label { display: block; font-family: var(--num); font-size: 12px; letter-spacing: .12em; color: var(--sub); margin-bottom: 4px; }
+  /* 重さの単位（KG / LB ▾）：見出しと同じ大きさの字のまま、押せる高さは44pt（上の余白に食い込ませて画面を伸ばしすぎない） */
+  .unit-btn { display: inline-flex; align-items: center; vertical-align: top; min-height: 44px; margin: -12px 0 2px -10px; padding: 0 10px;
+    background: none; border: none; border-radius: 10px; font-family: var(--num); font-size: 12px; letter-spacing: .12em; color: var(--accent); }
+  .unit-btn.on { background: var(--card2); }
+  .unit-pick { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 0; margin: -2px 0 12px; }
+  .unit-pick .chips { margin-bottom: 8px; }
+  .unit-pick .chip { min-height: 44px; min-width: 46px; padding: 0 8px; }
+  .unit-pick .lbl { min-width: 2.6em; }
+  .unit-pick .tiny { margin: -2px 0 8px; }
   .stepper .ctrl { display: flex; gap: 8px; }
   /* 連打するボタンは約10mm（60pt）。片手の親指で続けて押すときの目安 9.6mm 以上（Parhi et al. 2006） */
   .stepper .ctrl button { width: 72px; min-height: 60px; flex: none; font-size: 18px; font-weight: 700; }
@@ -416,7 +426,7 @@
    - MVPではメニューの正本はこのコード。メニュー編集画面を足すまで
      起動のたびにこの内容を使う（過去の記録は消えない）。
    - id は記録と種目を結びつけるキー。一度使った id は変えないこと。
-   - step は ± ボタンで増減する重量(kg)。
+   - step は ± ボタンで増減する重量(kg)。記録画面で種目ごとに lb や別の刻みに変えられる（data.settings.exUnits。重さの単位の章を参照）
    - 懸垂・ハンギングレッグレイズの重量は「追加の重り」（自重なら0）。
    ========================================================= */
 const DEFAULT_EXERCISES = [
@@ -552,11 +562,13 @@ const RETIRED_TEMPLATES = [
    - pain: true＝その種目で関節が痛んだ（2回続いたら種目を替える候補として知らせる）
    - rir: 最後のセットのあと「あと何回できた？」（0 / 1＝1〜2回 / 3＝3回以上 / null＝未回答）
    - rpe: 旧方式（セットごとのRPE）。過去の記録の表示用に残している
+   - w（重さ）はいつも kg。lb の種目も kg に直して持つ（入力欄 draft.entries[].input だけは画面の単位のまま）
      draft: 入力途中のセッション（無ければ null）,
-     lastExportAt: 最後にバックアップした日時
+     lastExportAt: 最後にバックアップした日時,
+     settings.exUnits: { 種目id: { unit: 'kg' | 'lb', step } }（種目ごとの単位と刻み。無い種目は kg・初期の刻み）
    }
    ========================================================= */
-const APP_VERSION = '12/11e'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/11f'; // 設定画面の右上に出す。新しい版になったかの確認用
 // 週の回数：3回で達成、4回で満点（習慣の目標は週3〜4回で合意。ジムに入会したばかりの人は週4回以上を6週間続けると習慣になった：
 // Kaushal 2015, doi:10.1007/s10865-015-9640-7。3回を「達成」にしたのは選択）
 const WEEKLY_MIN = 3;
@@ -604,7 +616,7 @@ function clone(x) { return JSON.parse(JSON.stringify(x)); }
 // 実際に使う種目とメニューを組み立てる（初期の定義＋自分の編集）
 function applyMenu(d) {
   d.customExercises = d.customExercises || [];
-  d.exercises = DEFAULT_EXERCISES.concat(d.customExercises);
+  d.exercises = buildExercises(d);
   // 自分用メニューが壊れている（空・ローテーション用のメニューが無い）ときは初期メニューを使う。
   // そのまま使うとホーム画面が出せなくなるため。
   const ok = Array.isArray(d.customTemplates) && d.customTemplates.some(t => t && t.kind === 'main' && Array.isArray(t.items));
@@ -675,6 +687,68 @@ function esc(s) {
 function findExercise(id) {
   return data.exercises.find(e => e.id === id) || { id, name: id, step: 2.5 };
 }
+
+/* 重さの単位（kg / lb）
+   - ジムのマシンには lb で 5〜15lb ずつ刻まれているものがある。マシンの表示どおりに打てるよう、種目ごとに lb にできる
+   - 記録（sets の w）はいつも kg。lb は入力と表示だけ（推定1RM・停滞・自己ベストの判定は今までどおり kg で行う）
+   - 単位と刻みは data.settings.exUnits に種目ごとに持ち、記録画面の「KG」を押して変える
+   - バーベル種目はプレートの計算が kg なので kg のまま */
+const LB = 0.45359237; // 1lb の kg
+const LB_STEPS = [2.5, 5, 10, 15];
+const KG_STEPS = [1, 1.25, 2, 2.5, 5];
+const LB_DEFAULT_STEP = 10; // lb に切り替えた直後の刻み（あとで選び直せる）
+function buildExercises(d) {
+  const over = d.settings?.exUnits || {};
+  return DEFAULT_EXERCISES.concat(d.customExercises || []).map(e => {
+    const o = over[e.id];
+    if (!o || BARBELL.has(e.id)) return e;
+    const unit = o.unit === 'lb' ? 'lb' : 'kg', step = Number(o.step);
+    return { ...e, unit, step: step > 0 && step <= 50 ? step : unit === 'lb' ? LB_DEFAULT_STEP : e.step };
+  });
+}
+function baseStep(id) { return (DEFAULT_EXERCISES.concat(data.customExercises || []).find(e => e.id === id) || { step: 2.5 }).step; } // 種目の元の刻み（kg）
+function unitOf(id) { return findExercise(id).unit === 'lb' ? 'lb' : 'kg'; }
+function roundU(id, v) { return unitOf(id) === 'lb' ? Math.round(v * 10) / 10 : round2(v); }
+function toDisp(id, kg) { return roundU(id, unitOf(id) === 'lb' ? kg / LB : kg); } // kg → 画面の単位
+function toKg(id, v) { return round2(unitOf(id) === 'lb' ? v * LB : v); }        // 画面の単位 → kg（記録用）
+function fmtU(id, kg) { return String(toDisp(id, kg)); }                          // 数だけ（「×回数」の前など）
+function fmtWU(id, kg) { return fmtU(id, kg) + unitOf(id); }                      // 単位つき
+function fmtE1(id, v) { return (unitOf(id) === 'lb' ? v / LB : v).toFixed(1) + unitOf(id); } // 推定1RM
+/* kg で打っていた記録を lb に直すと 99.2lb のような端数になる（100lb を 45kg と打っていた場合）。
+   入力欄の初期値と重量アップの提案だけ、刻みの目盛りから1.2lb以内ならその目盛りに合わせる（表示する記録は直さない） */
+function snapU(id, v) {
+  if (unitOf(id) !== 'lb') return v;
+  const step = findExercise(id).step, g = Math.round(v / step) * step;
+  return Math.abs(v - g) <= 1.2 ? roundU(id, g) : v;
+}
+// 前回の1セット目（kg）から、1段階上げた重さ（画面の単位）
+function nextUpW(id, kg) { return roundU(id, snapU(id, toDisp(id, kg)) + findExercise(id).step); }
+function lbMark(id) { return unitOf(id) === 'lb' ? ' lb' : ''; } // kg は今までどおり単位を書かない所で、lb の種目だけ単位を添える
+function setExUnit(id, v) {
+  const m = (data.settings.exUnits ||= {});
+  if (v) m[id] = v; else delete m[id];
+  if (!Object.keys(m).length) delete data.settings.exUnits;
+  applyMenuExercises();
+}
+/* 単位か刻みを変える（v は exUnits に入れる値。null で元の kg に戻す）
+   - 入力中の欄（自動で上げる前の値・直している途中の控えも）は、いったん kg に直してから新しい単位で入れ直す
+   - 自動で上げたままの欄は、新しい刻みで上げ直す（kg の +2.5 を lb に直すと 104.7lb のような半端になるため） */
+function changeExUnit(id, v) {
+  const d = data.draft, items = d ? findTemplate(d.templateId).items : [];
+  const jobs = (d?.entries || []).flatMap((e, k) => {
+    if (e.exerciseId !== id) return [];
+    const prev = lastRecordOf(id, items[k]);
+    const boxes = [e.input, e.autoUp, ui.editSet?.i === k ? ui.editSet.back : null].filter(b => b && b.w !== '');
+    const auto = !!(e.autoUp && !e.sets.length && prev && num(e.input.w) === nextUpW(id, prev.sets[0].w));
+    return [{ e, prev, auto, boxes, kgs: boxes.map(b => toKg(id, num(b.w))) }];
+  });
+  setExUnit(id, v);
+  for (const j of jobs) {
+    j.boxes.forEach((b, k) => { b.w = snapU(id, toDisp(id, j.kgs[k])); });
+    if (j.auto) { j.e.autoUp.w = snapU(id, toDisp(id, j.prev.sets[0].w)); j.e.input.w = nextUpW(id, j.prev.sets[0].w); } // 前回の値から作り直す
+  }
+}
+
 function findTemplate(id) {
   return data.templates.find(t => t.id === id) || RETIRED_TEMPLATES.find(t => t.id === id) || { id, name: '(削除されたメニュー)', items: [] };
 }
@@ -900,20 +974,20 @@ function startInput(exerciseId, item) {
   const first = prev ? prev.sets[0] : null;
   // 初めての種目でメニューに開始重量も無ければ、バーベル種目はバーだけの重さから（0kgから押し上げなくて済むように）
   const fresh = item?.startW ?? (BARBELL.has(exerciseId) ? data.settings.barW : 0);
-  const base = { w: first ? first.w : fresh, r: first ? first.r : (item?.repMin ?? 8) };
+  // 入力欄は画面の単位（lb の種目は lb）。記録と startW は kg
+  const base = { w: first ? snapU(exerciseId, toDisp(exerciseId, first.w)) : toDisp(exerciseId, fresh), r: first ? first.r : (item?.repMin ?? 8) };
   if (!canProgress(prev, item)) return { input: base };
-  const step = findExercise(exerciseId).step;
-  return { input: { w: round2(first.w + step), r: item.repMin }, autoUp: base };
+  return { input: { w: nextUpW(exerciseId, first.w), r: item.repMin }, autoUp: base };
 }
 
 // 決めたセット数を終えた種目だけ「あと何回できた？」を聞く（途中でやめた種目は重量アップの判定に使わないので聞かない）
 function shouldAskRir(e, target) { return target ? e.sets.length >= target.sets : e.sets.length > 0; }
 const RIR_LABELS = { 0: '0回', 1: '1〜2回', 3: '3回以上' };
 // 同じ重量×回数が続くセットをまとめる：75×4, 75×4, 75×4 → 75×4 ×3（🏆 は付いたセットの後ろに出す）
-function groupSets(sets) {
+function groupSets(sets, exerciseId) { // exerciseId を渡すと、その種目の単位（lb など）で出す
   const out = [];
   for (const x of sets) {
-    const key = `${fmtW(x.w)}×${x.r}`, last = out[out.length - 1];
+    const key = `${exerciseId ? fmtU(exerciseId, x.w) : fmtW(x.w)}×${x.r}`, last = out[out.length - 1];
     if (last && last.key === key && !x.pr && !last.pr) last.n++;
     else out.push({ key, n: 1, pr: !!x.pr });
   }
@@ -1166,7 +1240,7 @@ function sparkline(series, opt = {}) {
 }
 
 function renderStrength() {
-  let html = subHead('home', '推定1RM') + `<div class="lead">各回のベストセットから推定（kg）</div>`;
+  let html = subHead('home', '推定1RM') + `<div class="lead">各回のベストセットから推定（kg。lb にした種目は lb）</div>`;
   // 減量中の筋力維持：4週間の変化と判定
   const rows = e1rmExerciseIds().map(id => ({ id, ch: e1rmChange(e1rmSeries(id)) })).filter(x => x.ch !== null);
   if (rows.length) {
@@ -1180,7 +1254,10 @@ function renderStrength() {
   }
   // グラフが描ける種目（2回以上記録）だけ出す。空の枠を何個も並べない
   const ids = e1rmExerciseIds(), ready = ids.filter(id => e1rmSeries(id).length >= 2);
-  for (const id of ready) html += `<h2>${esc(findExercise(id).name)}${BODYWEIGHT.has(id) ? ' <span class="sub tiny">体重＋追加の重り</span>' : ''}</h2><div class="card">${sparkline(e1rmSeries(id))}</div>`;
+  for (const id of ready) {
+    const lb = unitOf(id) === 'lb', series = e1rmSeries(id).map(p => lb ? { ...p, v: p.v / LB } : p);
+    html += `<h2>${esc(findExercise(id).name)}${BODYWEIGHT.has(id) ? ' <span class="sub tiny">体重＋追加の重り</span>' : ''}</h2><div class="card">${sparkline(series, { unit: unitOf(id) })}</div>`;
+  }
   const wait = ids.filter(id => !ready.includes(id));
   if (wait.length) html += `<div class="card sub tiny">${wait.map(id => esc(findExercise(id).name)).join('・')}：2回記録するとグラフが出ます</div>`;
   return html;
@@ -1321,7 +1398,7 @@ function editableItems() {
   if (!data.customTemplates) data.customTemplates = data.templates;
   return findTemplate(ui.editId).items;
 }
-function applyMenuExercises() { data.exercises = DEFAULT_EXERCISES.concat(data.customExercises); }
+function applyMenuExercises() { data.exercises = buildExercises(data); }
 
 /* 根拠（参考文献）：アプリの決まりごとと、その元になった研究。DOI は PubMed で確認したもの
    研究で決まっていない線引き（停滞は3回、など）は「経験則」としてここにも書く */
@@ -1525,7 +1602,7 @@ function checkSet(exerciseId, w, r, exceptSessionId) {
   if (r > 100) { toast('回数が多すぎます（100回まで）'); return false; }
   const best = maxWeightOf(exerciseId, exceptSessionId);
   const suspicious = w > 300 || (best > 0 && w >= best * 1.5 && w - best >= 10);
-  if (suspicious) return confirm(`${fmtW(w)}kg は今までの最高${best ? `（${fmtW(best)}kg）` : ''}よりかなり重いです。打ち間違いではありませんか？\n\nこのまま記録する場合は OK`);
+  if (suspicious) return confirm(`${fmtWU(exerciseId, w)} は今までの最高${best ? `（${fmtWU(exerciseId, best)}）` : ''}よりかなり重いです。打ち間違いではありませんか？\n\nこのまま記録する場合は OK`);
   return true;
 }
 
@@ -1970,6 +2047,7 @@ function ghHeaders(token) {
    - 消した記録は data.deleted に印を残し、GitHub 側から戻ってこないようにする */
 // GitHub に送る形式の版。これより新しい形式の記録があったら送らない（古い版のアプリでの上書き防止）
 // 3（12/11e）：GitHub 側のプランの設定を受け取るようにした。古い版はプランを読まずに送り返して消してしまうので、送れないようにする
+// （12/11f の種目ごとの単位 settings.exUnits では上げていない。古い版も知らない設定の項目は消さずに送り、記録の重さは今までどおり kg のため）
 const SYNC_FORMAT = 3;
 let syncing = false, syncAgain = false, pulledOnce = false;
 function syncPayload() {
@@ -2163,7 +2241,7 @@ function nextUpCard(s) {
     const item = t.items.find(x => x.exerciseId === e.exerciseId || x.exerciseId === e.swappedFrom);
     if (!item || !canProgress({ sets: e.sets, rir: e.rir ?? null }, item)) continue;
     const ex = findExercise(e.exerciseId);
-    ups.push(`${esc(ex.name)} ${fmtW(round2(e.sets[0].w + ex.step))}kg`);
+    ups.push(`${esc(ex.name)} ${nextUpW(e.exerciseId, e.sets[0].w)}${unitOf(e.exerciseId)}`);
   }
   return `<div class="card next-up"><span class="t-label">次回の${esc(t.name.split(' ')[0])}</span>
     <div>${ups.length ? `▲ ${ups.join('、')}` : '重さは据え置き。回数を1回でも伸ばす'}</div></div>`;
@@ -2255,7 +2333,7 @@ function renderLiftsStrip() {
     const ch = e1rmChange(series);
     if (ch !== null) anyCh = true;
     return `<div class="lift"><span class="l-name">${short[id] || esc(findExercise(id).name)}</span>
-      <span class="l-val">${last ? Math.round(last.v) : '—'}</span>
+      <span class="l-val">${last ? Math.round(unitOf(id) === 'lb' ? last.v / LB : last.v) : '—'}${last && unitOf(id) === 'lb' ? '<small>lb</small>' : ''}</span>
       ${ch === null ? '' : `<span class="l-ch ${ch >= E1RM_DROP.ok ? 'ok' : 'ng'}">${fmtSigned(ch, 1, '%')}</span>`}</div>`;
   }).join('');
   return `<button class="lifts" data-action="nav" data-to="strength"><span class="t-label">推定1RM <i>kg${anyCh ? '・4週比' : ''}</i></span><div class="lift-row">${cells}</div></button>`;
@@ -2301,7 +2379,8 @@ function renderSession() {
     const done = target && e.sets.length >= target.sets;
     const prev = lastRecordOf(e.exerciseId, target);
     // 前回の余力も添える（余力0なら今日は同じ重さで、などの判断に使う）
-    const prevText = prev ? `前回 ${prev.sets.map(x => `${fmtW(x.w)}×${x.r}`).join(' ')}${prev.rir != null ? ` · 余力${RIR_LABELS[prev.rir] ?? prev.rir}` : ''}` : '前回 —';
+    const lbTag = lbMark(e.exerciseId);
+    const prevText = prev ? `前回 ${prev.sets.map(x => `${fmtU(e.exerciseId, x.w)}×${x.r}`).join(' ')}${lbTag}${prev.rir != null ? ` · 余力${RIR_LABELS[prev.rir] ?? prev.rir}` : ''}` : '前回 —';
     // セットの進み具合は点で見せる（●=済み ○=残り）
     const nSets = Math.max(target ? target.sets : 0, e.sets.length);
     const pips = Array.from({ length: nSets }, (_, k) => `<i class="${k < e.sets.length ? 'on' : ''}"></i>`).join('');
@@ -2318,7 +2397,7 @@ function renderSession() {
     // 「前回」を押すと、同じ回数範囲の過去5回を出す（伸び方・停滞をその場で確かめられる）
     if (open && ui.histOpen === i) {
       const recs = sameRangeRecords(e.exerciseId, target, d.id).slice(0, 5);
-      html += `<div class="hist-list">${recs.map(r => `<div><span class="sub">${fmtDate(r.date)}</span> ${esc(groupSets(r.sets))}${r.rir != null ? `<span class="sub"> · 余力${RIR_LABELS[r.rir] ?? r.rir}</span>` : ''}</div>`).join('')}</div>`;
+      html += `<div class="hist-list">${recs.map(r => `<div><span class="sub">${fmtDate(r.date)}</span> ${esc(groupSets(r.sets, e.exerciseId))}${lbTag}${r.rir != null ? `<span class="sub"> · 余力${RIR_LABELS[r.rir] ?? r.rir}</span>` : ''}</div>`).join('')}</div>`;
     }
 
     if (open && ui.swapIndex === i) {
@@ -2338,18 +2417,19 @@ function renderSession() {
           ${e.rir === 0 && isHeavy(target) ? `<div class="sub tiny rir-note">重い種目は限界まで行かなくてOK。筋力の伸びは余力にほぼ左右されず、疲れだけ増えます（Robinson 2024）。次回は同じ重さで、1〜2回手前で止める。</div>` : ''}
         </div>`;
       // 重量アップの合図（押したときだけ重量を変える）
+      // 重さはここから画面の単位（lb の種目は lb）。記録は kg なので toDisp で直して比べる
+      const u = unitOf(e.exerciseId);
       if (canProgress(prev, target)) {
-        const prevW = prev.sets[0].w;
-        const nextW = round2(prevW + ex.step);
+        const nextW = nextUpW(e.exerciseId, prev.sets[0].w);
         if (e.autoUp && !e.sets.length && num(e.input.w) === nextW) {
           html += `<div class="progress">
-            <span>▲ 自動で <b>+${ex.step}kg</b></span>
-            <button class="chip" data-action="revertProgress" data-i="${i}">${fmtW(e.autoUp.w)}kgに戻す</button>
+            <span>▲ 自動で <b>+${ex.step}${u}</b></span>
+            <button class="chip" data-action="revertProgress" data-i="${i}">${fmtW(e.autoUp.w)}${u}に戻す</button>
           </div>`;
         } else if (num(e.input.w) < nextW) {
           html += `<div class="progress">
-            <span>▲ <b>+${ex.step}kg</b></span>
-            <button class="chip primary" data-action="applyProgress" data-i="${i}" data-w="${nextW}">${fmtW(nextW)}kg</button>
+            <span>▲ <b>+${ex.step}${u}</b></span>
+            <button class="chip primary" data-action="applyProgress" data-i="${i}" data-w="${nextW}">${fmtW(nextW)}${u}</button>
           </div>`;
         }
       } else if (reachedTop(prev, target) && prev.rir === 0 && isHeavy(target)) {
@@ -2357,9 +2437,9 @@ function renderSession() {
       } else if (!e.sets.length) {
         const st = stallOf(e.exerciseId, target, d.id);
         if (st) {
-          const down = Math.max(0, Math.round(st.w * 0.9 / ex.step) * ex.step);
-          html += `<div class="progress hold"><span>＝ ${BODYWEIGHT.has(e.exerciseId) && !st.w ? '自重' : `${fmtW(st.w)}kg`}で2週間伸びていない<span class="sub-line">1割下げて積み直す候補。睡眠と食事も確認</span></span>
-            ${num(e.input.w) > down ? `<button class="chip" data-action="stallReset" data-i="${i}" data-w="${round2(down)}">${fmtW(round2(down))}kg</button>` : ''}</div>`;
+          const down = roundU(e.exerciseId, Math.max(0, Math.round(toDisp(e.exerciseId, st.w) * 0.9 / ex.step) * ex.step));
+          html += `<div class="progress hold"><span>＝ ${BODYWEIGHT.has(e.exerciseId) && !st.w ? '自重' : fmtWU(e.exerciseId, st.w)}で2週間伸びていない<span class="sub-line">1割下げて積み直す候補。睡眠と食事も確認</span></span>
+            ${num(e.input.w) > down ? `<button class="chip" data-action="stallReset" data-i="${i}" data-w="${down}">${fmtW(down)}${u}</button>` : ''}</div>`;
         }
       }
       // ウォームアップの目安（最初の重い種目・本番の1セット目を記録する前だけ）。押すとそのまま記録
@@ -2367,18 +2447,27 @@ function renderSession() {
       html += `<div class="chips">`;
       (e.warmups || []).forEach((s, k) => {
         const sel = ui.editSet?.i === i && ui.editSet.kind === 'warm' && ui.editSet.k === k;
-        html += `<button class="chip warm ${sel ? 'sel' : ''}" data-action="pickSet" data-kind="warm" data-i="${i}" data-k="${k}"><b>W</b>${fmtW(s.w)}×${s.r}</button>`;
+        html += `<button class="chip warm ${sel ? 'sel' : ''}" data-action="pickSet" data-kind="warm" data-i="${i}" data-k="${k}"><b>W</b>${fmtU(e.exerciseId, s.w)}×${s.r}</button>`;
       });
       e.sets.forEach((s, k) => {
         const sel = ui.editSet?.i === i && ui.editSet.kind === 'set' && ui.editSet.k === k;
-        html += `<button class="chip ${ui.flash === `${i}-${k}` ? 'flash' : ''} ${sel ? 'sel' : ''}" data-action="pickSet" data-kind="set" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtW(s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? ' 🏆' : ''}</button>`;
+        html += `<button class="chip ${ui.flash === `${i}-${k}` ? 'flash' : ''} ${sel ? 'sel' : ''}" data-action="pickSet" data-kind="set" data-i="${i}" data-k="${k}"><b>${k + 1}</b>${fmtU(e.exerciseId, s.w)}×${s.r}${s.rpe ? ' @' + s.rpe : ''}${s.pr ? ' 🏆' : ''}</button>`;
       });
+      // 重さの見出し（KG / LB）。バーベル以外は押すと単位と刻みを選べる（マシンの表示に合わせる）
+      const bar = BARBELL.has(e.exerciseId);
+      const wHead = bar ? `<label>KG</label>`
+        : `<button class="unit-btn ${ui.unitOpen === i ? 'on' : ''}" data-action="unitOpen" data-i="${i}" aria-label="重さの単位と刻み（今は${u}・${ex.step}${u}ずつ）">${u.toUpperCase()} ▾</button>`;
       html += `</div>
-        <div class="stepper"><label>KG</label><div class="ctrl">
+        <div class="stepper">${wHead}<div class="ctrl">
           <button data-action="step" data-i="${i}" data-f="w" data-d="-1">−${ex.step}</button>
-          <input data-field="w" data-i="${i}" inputmode="decimal" value="${esc(e.input.w)}">
+          <input data-field="w" data-i="${i}" inputmode="decimal" aria-label="重さ（${u}）" value="${esc(e.input.w)}">
           <button data-action="step" data-i="${i}" data-f="w" data-d="1">+${ex.step}</button>
-        </div>${BARBELL.has(e.exerciseId) ? `<div class="plates" id="plates-${i}">${platesHtml(e)}</div>` : ''}</div>
+        </div>${bar ? `<div class="plates" id="plates-${i}">${platesHtml(e)}</div>` : ''}</div>
+        ${!bar && ui.unitOpen === i ? `<div class="unit-pick">
+          <div class="chips"><span class="lbl">単位</span>${['kg', 'lb'].map(x => `<button class="chip ${u === x ? 'primary' : ''}" data-action="setUnit" data-i="${i}" data-u="${x}">${x}</button>`).join('')}</div>
+          <div class="chips"><span class="lbl">刻み</span>${(u === 'lb' ? LB_STEPS : KG_STEPS).map(v => `<button class="chip ${ex.step === v ? 'primary' : ''}" data-action="setStep" data-i="${i}" data-v="${v}">${v}</button>`).join('')}</div>
+          <div class="sub tiny">この種目だけの設定（記録は kg で保存）</div>
+        </div>` : ''}
         <div class="stepper"><label>REPS</label><div class="ctrl">
           <button data-action="step" data-i="${i}" data-f="r" data-d="-1">−1</button>
           <input data-field="r" data-i="${i}" inputmode="numeric" value="${esc(e.input.r)}">
@@ -2465,8 +2554,8 @@ function renderDetail() {
   for (const e of s.entries) {
     html += `<div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div>
       ${e.swappedFrom ? `<div class="sub">（${esc(findExercise(e.swappedFrom).name)}の代わり）</div>` : ''}
-      ${e.warmups?.length ? `<div class="sub tiny">W ${esc(groupSets(e.warmups))}</div>` : ''}
-      <div class="d-sets">${esc(groupSets(e.sets))}<span class="sub">${e.rir != null ? ` · 余力${RIR_LABELS[e.rir]}` : ''}</span>${e.pain ? '<span class="down"> · ⚠ 痛み</span>' : ''}</div>
+      ${e.warmups?.length ? `<div class="sub tiny">W ${esc(groupSets(e.warmups, e.exerciseId))}${lbMark(e.exerciseId)}</div>` : ''}
+      <div class="d-sets">${esc(groupSets(e.sets, e.exerciseId))}${lbMark(e.exerciseId)}<span class="sub">${e.rir != null ? ` · 余力${RIR_LABELS[e.rir]}` : ''}</span>${e.pain ? '<span class="down"> · ⚠ 痛み</span>' : ''}</div>
       ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}</div>`;
   }
   html += `</div>`;
@@ -2480,15 +2569,17 @@ function renderDetail() {
 
 // 保存済みの記録の修正画面（日付・重量・回数・セットの削除）。「保存」を押すまで本体には反映しない
 function renderDetailEdit(d) {
-  // kg・回 は列の見出しに1回だけ。セットの削除は小さい × と「元に戻す」
+  // kg・回 は列の見出しに1回だけ（lb の種目は lb で表示・入力）。セットの削除は小さい × と「元に戻す」
+  // 打ち直した欄は文字のまま持つ（画面の単位）。打っていない欄は記録の kg のまま
+  const shown = (id, w) => typeof w === 'string' ? w : fmtU(id, w);
   let html = `<header class="top"><button class="back-ic" data-action="cancelEdit" aria-label="やめる">‹</button><h1 class="s-title">修正</h1>
       ${datePill('data-edit="date"', d.date)}</header>`;
   d.entries.forEach((e, ei) => {
     html += `<div class="card"><div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div></div>`;
-    if (e.sets.length) html += `<div class="edit-set edit-head"><b></b><span>kg</span><span>回</span><i></i></div>`;
+    if (e.sets.length) html += `<div class="edit-set edit-head"><b></b><span>${unitOf(e.exerciseId)}</span><span>回</span><i></i></div>`;
     e.sets.forEach((x, k) => {
       html += `<div class="edit-set"><b>${k + 1}</b>
-        <input class="field" inputmode="decimal" aria-label="${k + 1}セット目の重さ" data-edit="w" data-e="${ei}" data-k="${k}" value="${fmtW(x.w)}">
+        <input class="field" inputmode="decimal" aria-label="${k + 1}セット目の重さ" data-edit="w" data-e="${ei}" data-k="${k}" value="${esc(shown(e.exerciseId, x.w))}">
         <input class="field" inputmode="numeric" aria-label="${k + 1}セット目の回数" data-edit="r" data-e="${ei}" data-k="${k}" value="${x.r}">
         <button class="x" data-action="editDelSet" data-e="${ei}" data-k="${k}" aria-label="削除">×</button></div>`;
     });
@@ -2719,7 +2810,7 @@ const actions = {
   start(ds) {
     if (data.draft && !confirm('入力途中のセッションを破棄して、新しく始めますか？')) return;
     if (data.draft?.resumedFrom) data.sessions.push(data.draft.resumedFrom); // 再開中の記録は元の状態で残す
-    ui.swapIndex = null; ui.histOpen = null; ui.noteOpen = null; // 前のセッションで開いていた欄を持ち越さない
+    ui.swapIndex = null; ui.histOpen = null; ui.noteOpen = null; ui.unitOpen = null; // 前のセッションで開いていた欄を持ち越さない
     const t = findTemplate(ds.id);
     data.draft = {
       id: newId(), date: today(), templateId: t.id, note: '',
@@ -2752,7 +2843,7 @@ const actions = {
         ...(e?.warmups?.length ? { warmups: clone(e.warmups) } : {}),
         ...(e?.pain ? { pain: true } : {}),
         ...(e?.swappedFrom ? { swappedFrom: e.swappedFrom } : {}),
-        ...(lastSet ? { input: { w: lastSet.w, r: lastSet.r } } : fresh),
+        ...(lastSet ? { input: { w: snapU(e.exerciseId, toDisp(e.exerciseId, lastSet.w)), r: lastSet.r } } : fresh), // 入力欄は画面の単位（lb の種目は lb）
       };
     };
     const entries = t.items.map(it => toDraft(take(it), it));
@@ -2760,14 +2851,14 @@ const actions = {
     data.draft = { id: s.id, date: s.date, templateId: s.templateId, note: s.note, entries, resumedFrom: clone(s) };
     data.sessions = data.sessions.filter(x => x.id !== s.id);
     save();
-    ui.swapIndex = null; ui.histOpen = null; ui.noteOpen = null; ui.screen = 'session'; ui.openIndex = firstUnfinishedIndex();
+    ui.swapIndex = null; ui.histOpen = null; ui.noteOpen = null; ui.unitOpen = null; ui.screen = 'session'; ui.openIndex = firstUnfinishedIndex();
     render(); window.scrollTo(0, 0);
     toast('続きから記録できます');
   },
 
   resume() { ui.screen = 'session'; ui.openIndex = firstUnfinishedIndex(); render(); },
 
-  swapOpen(ds) { ui.swapIndex = Number(ds.i); render(); document.getElementById('ex-' + ds.i).scrollIntoView({ block: 'start' }); },
+  swapOpen(ds) { ui.swapIndex = Number(ds.i); ui.unitOpen = null; render(); document.getElementById('ex-' + ds.i).scrollIntoView({ block: 'start' }); },
   swapCancel() { ui.swapIndex = null; render(); },
 
   swapTo(ds) {
@@ -2783,13 +2874,13 @@ const actions = {
     const fresh = startInput(ds.id, item ? { ...item, startW: undefined } : null); // 元の種目の開始重量は使わない
     e.input = fresh.input;
     if (fresh.autoUp) e.autoUp = fresh.autoUp; else delete e.autoUp;
-    ui.swapIndex = null;
+    ui.swapIndex = null; ui.unitOpen = null;
     save(); render();
     toast(e.swappedFrom ? `今日は ${findExercise(ds.id).name} に替えました` : '元の種目に戻しました');
   },
 
   openEx(ds) {
-    ui.swapIndex = null;
+    ui.swapIndex = null; ui.unitOpen = null;
     if (ui.editSet && data.draft) { data.draft.entries[ui.editSet.i].input = ui.editSet.back; ui.editSet = null; save(); }
     ui.openIndex = Number(ds.i);
     render();
@@ -2799,9 +2890,26 @@ const actions = {
   step(ds) {
     const e = data.draft.entries[ds.i];
     const d = Number(ds.d);
-    if (ds.f === 'w') e.input.w = Math.max(0, round2(num(e.input.w) + d * findExercise(e.exerciseId).step));
+    if (ds.f === 'w') e.input.w = Math.max(0, roundU(e.exerciseId, num(e.input.w) + d * findExercise(e.exerciseId).step));
     else e.input.r = Math.max(0, Math.round(num(e.input.r)) + d);
     save(); render();
+  },
+
+  // 重さの単位と刻みを選ぶ欄を開く・閉じる（バーベル以外）
+  unitOpen(ds) { const i = Number(ds.i); ui.unitOpen = ui.unitOpen === i ? null : i; render(); },
+  setUnit(ds) {
+    const id = data.draft.entries[Number(ds.i)].exerciseId, u = ds.u === 'lb' ? 'lb' : 'kg';
+    if (BARBELL.has(id) || unitOf(id) === u) return;
+    changeExUnit(id, u === 'lb' ? { unit: 'lb', step: LB_DEFAULT_STEP } : null);
+    save(); render(); // 続けて刻みを選べるように、欄は開いたままにする
+  },
+  setStep(ds) {
+    const id = data.draft.entries[Number(ds.i)].exerciseId, unit = unitOf(id), v = Number(ds.v);
+    if (BARBELL.has(id) || !(unit === 'lb' ? LB_STEPS : KG_STEPS).includes(v)) return;
+    changeExUnit(id, unit === 'kg' && v === baseStep(id) ? null : { unit, step: v });
+    ui.unitOpen = null;
+    save(); render();
+    toast(`${findExercise(id).name}：${v}${unit}ずつ`);
   },
 
   // 重量を上げたら、回数は範囲の下限から積み直す（ダブルプログレッション）
@@ -2828,7 +2936,7 @@ const actions = {
     e.input = { w: Number(ds.w), r: item ? item.repMax : e.input.r };
     delete e.autoUp;
     save(); render();
-    toast(`今日は ${fmtW(Number(ds.w))}kg から`);
+    toast(`今日は ${fmtW(Number(ds.w))}${unitOf(e.exerciseId)} から`);
   },
 
   // 自動で上げた重さを前回の値に戻す（体調が悪い日など）
@@ -2860,7 +2968,7 @@ const actions = {
 
   addSet(ds) {
     const e = data.draft.entries[ds.i];
-    const w = round2(num(e.input.w));
+    const w = toKg(e.exerciseId, num(e.input.w)); // 記録は kg（lb の種目は換算）
     const r = Math.round(num(e.input.r));
     if (!checkSet(e.exerciseId, w, r)) return;
     const pr = isPR(e.exerciseId, w, r, e.sets);
@@ -2873,7 +2981,7 @@ const actions = {
     data.draft.restSec = rest;
     data.draft.restFailed = false;
     save(); render();
-    toast(pr ? `🏆 自己ベスト！推定1RM ${setE1rm(e.exerciseId, { w, r }, data.draft.date).toFixed(1)}kg${BODYWEIGHT.has(e.exerciseId) ? '（体重込み）' : ''}` : `${e.sets.length}セット目：${fmtW(w)}kg × ${r}`);
+    toast(pr ? `🏆 自己ベスト！推定1RM ${fmtE1(e.exerciseId, setE1rm(e.exerciseId, { w, r }, data.draft.date))}${BODYWEIGHT.has(e.exerciseId) ? '（体重込み）' : ''}` : `${e.sets.length}セット目：${fmtWU(e.exerciseId, w)} × ${r}`);
 
     const mode = data.settings.restMode;
     if (mode === 'ntfy') {
@@ -2893,12 +3001,12 @@ const actions = {
   // ウォームアップ：本番のセットとは別に残す。休憩タイマー・入力ミスの確認・自己ベスト判定はしない
   addWarm(ds) {
     const e = data.draft.entries[ds.i];
-    const w = round2(num(e.input.w));
+    const w = toKg(e.exerciseId, num(e.input.w));
     const r = Math.round(num(e.input.r));
     if (!(r > 0)) { toast('回数を入れてください'); return; }
     (e.warmups ||= []).push({ w, r });
     save(); render();
-    toast(`ウォームアップ：${fmtW(w)}kg × ${r}（計算には入りません）`);
+    toast(`ウォームアップ：${fmtWU(e.exerciseId, w)} × ${r}（計算には入りません）`);
   },
 
   toggleMuscle(ds) { ui.muscleOpen = ui.muscleOpen === ds.m ? null : ds.m; render(); },
@@ -2912,10 +3020,10 @@ const actions = {
 
   addWarmPreset(ds) {
     const e = data.draft.entries[ds.i];
-    const w = Number(ds.w), r = Number(ds.r);
+    const w = toKg(e.exerciseId, Number(ds.w)), r = Number(ds.r); // 目安の重さは画面の単位
     (e.warmups ||= []).push({ w, r });
     save(); render();
-    toast(`ウォームアップ：${fmtW(w)}kg × ${r}`);
+    toast(`ウォームアップ：${fmtWU(e.exerciseId, w)} × ${r}`);
   },
 
   delWarm(ds) {
@@ -2925,7 +3033,7 @@ const actions = {
     const k = Number(ds.k);
     e.warmups.splice(k, 1);
     save(); render();
-    undoToast(`W ${fmtW(s.w)}×${s.r} を削除`, () => { e.warmups.splice(k, 0, s); });
+    undoToast(`W ${fmtU(e.exerciseId, s.w)}×${s.r}${lbMark(e.exerciseId)} を削除`, () => { e.warmups.splice(k, 0, s); });
   },
 
   // 自動起動をオフにしているとき・起動に失敗したときの手動起動
@@ -2981,7 +3089,7 @@ const actions = {
     if (cur && cur.i === i && cur.k === k && cur.kind === ds.kind) { actions.cancelEditSet(ds); return; } // もう一度押すとやめる
     const x = (ds.kind === 'warm' ? e.warmups : e.sets)[k];
     ui.editSet = { i, k, kind: ds.kind, back: cur && cur.i === i ? cur.back : { ...e.input } };
-    e.input = { w: x.w, r: x.r };
+    e.input = { w: toDisp(e.exerciseId, x.w), r: x.r };
     save(); render();
   },
   cancelEditSet(ds) {
@@ -2992,7 +3100,7 @@ const actions = {
   },
   updateSet(ds) {
     const i = Number(ds.i), e = data.draft.entries[i], ed = ui.editSet;
-    const w = round2(num(e.input.w)), r = Math.round(num(e.input.r));
+    const w = toKg(e.exerciseId, num(e.input.w)), r = Math.round(num(e.input.r));
     if (ed.kind === 'warm') {
       if (!(w >= 0) || !(r >= 1)) { toast('重さと回数を確認してください'); return; }
       e.warmups[ed.k] = { w, r };
@@ -3006,7 +3114,7 @@ const actions = {
     ui.editSet = null;
     ui.flash = ed.kind === 'set' ? `${i}-${ed.k}` : null; setTimeout(() => { ui.flash = null; }, 800);
     save(); render();
-    toast(`✓ ${ed.kind === 'warm' ? 'W' : `${ed.k + 1}セット目`} ${fmtW(w)}×${r}`);
+    toast(`✓ ${ed.kind === 'warm' ? 'W' : `${ed.k + 1}セット目`} ${fmtU(e.exerciseId, w)}×${r}${lbMark(e.exerciseId)}`);
   },
 
   delSet(ds) {
@@ -3016,7 +3124,7 @@ const actions = {
     const k = Number(ds.k), rir = e.rir;
     e.sets.splice(k, 1);
     save(); render();
-    undoToast(`${k + 1}セット目 ${fmtW(s.w)}×${s.r} を削除`, () => { e.sets.splice(k, 0, s); e.rir = rir; });
+    undoToast(`${k + 1}セット目 ${fmtU(e.exerciseId, s.w)}×${s.r}${lbMark(e.exerciseId)} を削除`, () => { e.sets.splice(k, 0, s); e.rir = rir; });
   },
 
   finish() {
@@ -3084,7 +3192,8 @@ const actions = {
     const orig = data.sessions.find(s => s.id === d.id);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) { toast('日付を入れてください'); return; }
     for (const e of d.entries) {
-      e.sets = e.sets.map(x => ({ ...x, w: round2(num(x.w)), r: Math.round(num(x.r)) }));
+      // 打ち直した重さは画面の単位なので kg に直す。打っていない重さは記録の kg のまま
+      e.sets = e.sets.map(x => ({ ...x, w: typeof x.w === 'string' ? toKg(e.exerciseId, num(x.w)) : round2(num(x.w)), r: Math.round(num(x.r)) }));
       const before = orig.entries.find(o => o.exerciseId === e.exerciseId);
       for (const [k, x] of e.sets.entries()) {
         const old = before?.sets[k];
@@ -3356,7 +3465,7 @@ document.addEventListener('change', ev => {
 /* 記録中のセッションも GitHub に送る（アプリのデータが消えても途中まで戻せるように）
    - セットのたびに送ると更新が多すぎるので、最後の操作から60秒後にまとめて送る
    - アプリを閉じる（ほかのアプリに切り替える）ときはすぐ送る */
-const DRAFT_ACTIONS = new Set(['addSet', 'addWarm', 'addWarmPreset', 'updateSet', 'delSet', 'delWarm', 'setRir', 'togglePain', 'swapTo', 'start', 'undo']);
+const DRAFT_ACTIONS = new Set(['addSet', 'addWarm', 'addWarmPreset', 'updateSet', 'delSet', 'delWarm', 'setRir', 'togglePain', 'swapTo', 'start', 'undo', 'setUnit', 'setStep']);
 let draftSyncTimer = null;
 function scheduleDraftSync() {
   clearTimeout(draftSyncTimer);

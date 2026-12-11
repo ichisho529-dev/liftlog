@@ -300,6 +300,75 @@ async function withData(sessions, fn) {
     });
     check('subpart coverage: only rear delt is assist-only', c.gaps.join() === '肩後ろ:assist' && c.noHam === 'none', c);
   });
+  // 重さの単位（lb）：記録はいつも kg。入力欄・提案・表示だけ lb。kg で打っていた記録は刻みの目盛りに合わせる
+  // 59kg は 130.07lb → 目盛り 130lb に合わせ、+10lb で 140lb（= 63.5kg で記録）
+  await withData([ses('a', '2030-01-01', 'vert', 'latpull', S(59, [12, 12]), 1)], async p => {
+    const r = await p.evaluate(() => {
+      const res = {};
+      setExUnit('latpull', { unit: 'lb', step: 10 });
+      actions.start({ id: 'vert' });
+      const i = data.draft.entries.findIndex(e => e.exerciseId === 'latpull'), e = data.draft.entries[i];
+      res.start = { w: e.input.w, r: e.input.r, back: e.autoUp?.w };
+      ui.openIndex = i; const h = renderSession();
+      res.ui = { btn: h.includes('data-action="unitOpen"') && h.includes('LB ▾'), aria: h.includes('aria-label="重さ（lb）"'), auto: h.includes('+10lb'), prev: h.includes('前回 130.1×12 130.1×12 lb') };
+      ui.openIndex = data.draft.entries.findIndex(x => x.exerciseId === 'bench'); const hb = renderSession(); ui.openIndex = i;
+      res.benchLabel = hb.includes('<label>KG</label>') && !hb.includes('data-action="unitOpen"'); // ベンチ（バーベル）は kg のまま、単位のボタンも出さない
+      actions.addSet({ i }); res.saved = e.sets[0].w;
+      res.chip = renderSession().includes('140×8');
+      actions.step({ i, f: 'w', d: 1 }); res.stepped = e.input.w;
+      actions.setUnit({ i, u: 'kg' }); res.toKg = { w: e.input.w, unit: unitOf('latpull'), step: findExercise('latpull').step, units: data.settings.exUnits ?? null };
+      actions.setUnit({ i: data.draft.entries.findIndex(x => x.exerciseId === 'bench'), u: 'lb' }); res.benchUnit = unitOf('bench');
+      return res;
+    });
+    check('lb: start input snaps old kg record to the grid, auto +10lb', r.start.w === 140 && r.start.r === 8 && r.start.back === 130, r.start);
+    check('lb: weight heading is a unit button with an lb label; previous record in lb', r.ui.btn && r.ui.aria && r.ui.auto && r.ui.prev && r.benchLabel, { ...r.ui, bench: r.benchLabel });
+    check('lb: set is stored in kg (140lb → 63.5kg) and shown in lb', r.saved === 63.5 && r.chip, r);
+    check('lb: ± moves by the lb step', r.stepped === 150, r.stepped);
+    check('lb → kg: input converted (150lb → 68.04kg), override removed', r.toKg.w === 68.04 && r.toKg.unit === 'kg' && r.toKg.step === 2.5 && r.toKg.units === null, r.toKg);
+    check('barbell exercises stay kg', r.benchUnit === 'kg', r.benchUnit);
+  });
+  // 自動で上げたままの欄は、単位・刻みを変えるとその刻みで上げ直す（kg の +2.5 を lb に直した半端な数にしない）
+  await withData([ses('a', '2030-01-01', 'vert', 'latpull', S(59, [12, 12]), 1)], async p => {
+    const r = await p.evaluate(() => {
+      actions.start({ id: 'vert' });
+      const i = data.draft.entries.findIndex(e => e.exerciseId === 'latpull'), e = data.draft.entries[i], res = {};
+      res.kg = { w: e.input.w, back: e.autoUp.w };
+      actions.setUnit({ i, u: 'lb' }); res.lb = { w: e.input.w, back: e.autoUp.w, step: findExercise('latpull').step };
+      actions.setStep({ i, v: 5 }); res.lb5 = { w: e.input.w, back: e.autoUp.w, saved: clone(data.settings.exUnits) };
+      actions.revertProgress({ i }); res.reverted = e.input.w;
+      return res;
+    });
+    check('kg auto-up first (59 → 61.5)', r.kg.w === 61.5 && r.kg.back === 59, r.kg);
+    check('switch to lb while auto-up: 130 → 140lb (step 10)', r.lb.w === 140 && r.lb.back === 130 && r.lb.step === 10, r.lb);
+    check('step 5lb: auto-up becomes 135lb and is saved per exercise', r.lb5.w === 135 && r.lb5.back === 130 && r.lb5.saved?.latpull?.unit === 'lb' && r.lb5.saved.latpull.step === 5, r.lb5);
+    check('revert in lb → 130lb', r.reverted === 130, r.reverted);
+  });
+  // 停滞：lb の記録でも同じ重さとして数え、1割下げる候補は lb の目盛りで出す（120lb → 110lb）
+  await withData([
+    ses('a', '2030-01-01', 'vert', 'latpull', S(54.43, [10, 9])), ses('b', '2030-01-08', 'vert', 'latpull', S(54.43, [10, 9])), ses('c', '2030-01-15', 'vert', 'latpull', S(54.43, [10, 9])),
+  ], async p => {
+    const r = await p.evaluate(() => {
+      setExUnit('latpull', { unit: 'lb', step: 10 });
+      actions.start({ id: 'vert' });
+      const i = data.draft.entries.findIndex(e => e.exerciseId === 'latpull');
+      ui.openIndex = i; const h = renderSession();
+      return { start: data.draft.entries[i].input.w, stall: h.includes('120lbで2週間伸びていない'), down: h.includes('data-action="stallReset" data-i="' + i + '" data-w="110"') };
+    });
+    check('lb stall: detected, shown as 120lb, suggests 110lb', r.start === 120 && r.stall && r.down, r);
+  });
+  // 記録の修正画面：lb の種目は lb で出し、打ち直した欄だけ kg に直す（触っていないセットは kg のまま変わらない）
+  await withData([{ id: 's1', date: '2030-01-01', templateId: 'vert', note: '', entries: [{ exerciseId: 'latpull', note: '', rir: 1, sets: [{ w: 63.5, r: 10 }, { w: 63.5, r: 9 }] }] }], async p => {
+    const r = await p.evaluate(() => {
+      setExUnit('latpull', { unit: 'lb', step: 10 });
+      ui.detailId = 's1'; ui.screen = 'detail'; const detail = renderDetail();
+      actions.editSession(); const edit = renderDetail();
+      ui.editDraft.entries[0].sets[1].w = '150'; // 2セット目だけ打ち直す（入力欄の値は文字）
+      const redraw = renderDetail();
+      actions.saveEdit();
+      return { detail: detail.includes('140×10  140×9 lb'), head: edit.includes('<span>lb</span>') && edit.includes('value="140"'), redraw: redraw.includes('value="150"'), sets: data.sessions[0].entries[0].sets.map(x => x.w) };
+    });
+    check('detail and edit screens in lb; edited set → kg, untouched set unchanged', r.detail && r.head && r.redraw && r.sets[0] === 63.5 && r.sets[1] === 68.04, r);
+  });
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
   process.exit(failed ? 1 : 0);
 })();

@@ -112,6 +112,15 @@ async function run(name, { local, remote, getStatus = 200, setup }) {
     const r = await R(); const lp = await ev(() => data.settings.plan);
     check('H local plan wins', JSON.stringify(lp) === JSON.stringify(planL) && JSON.parse(r.remoteText).settings.plan.goal === '2030-05-01', { lp, remote: JSON.parse(r.remoteText).settings.plan });
   }});
+  // 種目ごとの単位（lb）と刻み：入れ直した端末は GitHub の設定を受け取ってすぐ使う。送り返しても消さない
+  const unitsR = { latpull: { unit: 'lb', step: 5 } };
+  await run('I 単位の設定も復元', { local: null, remote: JSON.stringify({ ...sample, settings: { exUnits: unitsR } }), setup: async (p, ev, R) => {
+    await ev(() => { data.sessions[0].note = 'x'; save(); requestSync(true); }); await p.waitForTimeout(300);
+    const r = await R(); const rs = JSON.parse(r.remoteText);
+    const u = await ev(() => ({ unit: unitOf('latpull'), step: findExercise('latpull').step, bench: unitOf('bench'), fmt: SYNC_FORMAT }));
+    check('I units restored and applied', u.unit === 'lb' && u.step === 5 && u.bench === 'kg', u);
+    check('I units kept on GitHub', JSON.stringify(rs.settings.exUnits) === JSON.stringify(unitsR) && rs.syncFormat === u.fmt && r.puts > 0, { s: rs.settings, f: rs.syncFormat, puts: r.puts });
+  }});
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
   process.exit(failed ? 1 : 0);
 })();

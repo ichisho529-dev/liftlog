@@ -1,7 +1,7 @@
 # LiftLog 設計書
 
 作った後から見直して書いた設計書。各項目に「現状」と「見直しで見つけたこと」を書く。
-最終更新：2026-12-11（版 12/11e 時点。夜間の変更は docs/OVERNIGHT.md）
+最終更新：2026-12-11（版 12/11f 時点。夜間の変更は docs/OVERNIGHT.md）
 
 目次
 
@@ -72,6 +72,7 @@ MoSCoW 法で分類する。Must＝必須、Should＝あるべき、Could＝あ�
 | Should | 休憩タイマー（ntfy 通知 / ショートカットで時計アプリ） | ✅ |
 | Should | 痛みの記録（2 回続いたら種目の変更を提案） | ✅ |
 | Should | 種目の入れ替え（今日だけ）・メニュー編集・自作種目 | ✅ |
+| Should | 重さの単位を種目ごとに kg / lb、刻みも選べる（lb で 5〜15lb ずつのマシン用。記録は kg のまま。バーベルは kg 固定） | ✅（12/11f） |
 | Should | ファイルへの書き出し・読み込み | ✅ |
 | Should | 部位別画面に「今週の実績」を出す | ✅（12/9d） |
 | Should | 停滞の検出（同じ重さで 2 週間以上・3 回以上伸びていなければ知らせ、今日だけ 1 割下げる候補。セット数の違う日はそろえて比べる） | ✅（12/10a・12/11d） |
@@ -280,11 +281,11 @@ GitHub 非公開リポジトリ liftlog-data / data.json
 ```
 { version, syncFormat,
   sessions: [{ id, date, templateId, note,
-               entries: [{ exerciseId, sets: [{w, r}], warmups?, rir, pain?, swappedFrom?, note }] }],
+               entries: [{ exerciseId, sets: [{w, r}], warmups?, rir, pain?, swappedFrom?, note }] }],   // w はいつも kg
   body:     [{ date, weight, bodyFat, waist? }],   // 1 日 1 件
   draft:    記録中のセッション | null,
   customTemplates: null | [...],   customExercises: [...],
-  settings: {...},
+  settings: {..., exUnits?: { 種目id: { unit: 'kg' | 'lb', step } } },   // 種目ごとの単位と刻み
   deleted:  { sessions: {id: 時刻}, body: {date: 時刻} } }
 ```
 
