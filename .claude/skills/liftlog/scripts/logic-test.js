@@ -210,6 +210,9 @@ async function withData(sessions, fn) {
       };
       data.sessions = [];
       res.e1rmIds = e1rmExerciseIds();
+      const v = findTemplate('vert');
+      res.vert = v.items.slice(0, 2).map(i => `${i.exerciseId}:${i.repMin}-${i.repMax}`).join();
+      res.warm = firstHeavyIndex(v); res.rest = restSeconds(v.items[0]);
       return res;
     });
     check('menu: 3-day rotation horiz → vert → legs, minimum X/Y', r.mains.join() === 'horiz,vert,legs' && r.mins.join() === 'x,y', r);
@@ -218,7 +221,8 @@ async function withData(sessions, fn) {
     check('rotation continues from the old menu (U1→vert, U2→legs, L1/L2→horiz, X does not advance)',
       r.next.none === 'horiz' && r.next.u1 === 'vert' && r.next.u2 === 'legs' && r.next.l1 === 'horiz' && r.next.l2 === 'horiz'
       && r.next.u1thenX === 'vert' && r.next.horiz === 'vert' && r.next.vert === 'legs' && r.next.legs === 'horiz', r.next);
-    check('e1RM strip follows the heavy lifts of the menu', r.e1rmIds.join() === 'bench,ohp,squat', r.e1rmIds);
+    check('e1RM strip follows the heavy lifts of the menu', r.e1rmIds.join() === 'bench,pullup,ohp,squat', r.e1rmIds);
+    check('vertical day: pull-ups first (4–8, heavy: 3-min rest), warm-up goes to OHP', r.vert === 'pullup:4-8,ohp:5-8' && r.warm === 1 && r.rest === 180, r);
   });
   // 前のメニュー（U1）の記録：名前はそのまま、回数範囲が同じなら古い最低ラインXより新しいU1を「前回」にする。一覧には出さない
   await withData([ses('a', '2026-12-06', 'x', 'bench', S(60, [6, 6, 6])), ses('b', '2026-12-08', 'u1', 'bench', S(62.5, [6, 5, 5]))], async p => {

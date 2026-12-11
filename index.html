@@ -451,11 +451,13 @@ const DEFAULT_EXERCISES = [
    - インクラインのベンチの角度は30〜45°。胸の上部は30°で最もよく働き、45°を超えると肩の前が主になる
      （Rodríguez-Ridao 2020, doi:10.3390/ijerph17197339。筋電図の研究で、筋肥大で確かめたものではない）
    - 各日の最初に重い種目を置く。筋力は先にやった種目ほど伸び、筋肥大は順番で変わらない（Nunes 2021, doi:10.1080/17461391.2020.1733672）
+   - 垂直の日は懸垂を OHP より先にする（2026-12-11 合意：体重での懸垂を目標にしたため、懸垂の筋力を優先する）。
+     懸垂は4〜8回の重い種目（休憩3分・余力2〜3回・推定1RMは体重込み）。本番の5回が回数範囲に入る
    - 脚は週1回。今ある筋肉は少ない量でも保てる（Bickel 2011, doi:10.1249/MSS.0b013e318207c15d）
    - repMin〜repMax: 目標の回数範囲。全セットで repMax に届いたら重量を上げる
    - 回数の上限が8回以下の種目は「重い種目」として扱う（isHeavy）：休憩3分・目標 余力2〜3回・推定1RMの対象
      重く少ない回数は最大筋力を伸ばしやすく、筋肥大は幅広い回数で起きる（Schoenfeld 2021, doi:10.3390/sports9020032）。
-     「8回」で区切るのは、BIG3＋OHP（3〜8回）を重い側に入れるための選択（研究で決まった境目ではない）
+     「8回」で区切るのは、BIG3＋OHP＋懸垂（3〜8回）を重い側に入れるための選択（研究で決まった境目ではない）
    - 余力の目標：重い種目2〜3回（筋力の伸びは余力にほぼ左右されない：Robinson 2024）、補助種目1〜2回（限界に近いほど筋肥大は増える：同）。
      幅の数字そのものは慣習。人は余力を約1回少なめに見積もる（Halperin 2022, doi:10.1007/s40279-021-01559-x）ので、
      「あと2回」と感じたところで止めれば実際は2〜3回残っていることが多い
@@ -470,9 +472,9 @@ const DEFAULT_TEMPLATES = [
     { exerciseId: 'db_fly',     sets: 3, repMin: 10, repMax: 15 },
     { exerciseId: 'oh_tri',     sets: 2, repMin: 10, repMax: 15 },
   ]},
-  { id: 'vert', kind: 'main', name: '垂直 OHP', items: [
+  { id: 'vert', kind: 'main', name: '垂直 懸垂', items: [
+    { exerciseId: 'pullup',     sets: 3, repMin: 4,  repMax: 8, startW: 0 },
     { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8 },
-    { exerciseId: 'pullup',     sets: 3, repMin: 6,  repMax: 10, startW: 0 },
     { exerciseId: 'latpull',    sets: 3, repMin: 8,  repMax: 12 },
     { exerciseId: 'side_raise', sets: 4, repMin: 12, repMax: 20 },
     { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
@@ -543,7 +545,7 @@ const RETIRED_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/11b'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/11c'; // 設定画面の右上に出す。新しい版になったかの確認用
 // 週の回数：3回で達成、4回で満点（習慣の目標は週3〜4回で合意。ジムに入会したばかりの人は週4回以上を6週間続けると習慣になった：
 // Kaushal 2015, doi:10.1007/s10865-015-9640-7。3回を「達成」にしたのは選択）
 const WEEKLY_MIN = 3;
@@ -752,12 +754,13 @@ function lastNoteOf(exerciseId, exceptSessionId) {
    - iPhoneのWebアプリはバイブ不可・バックグラウンドでタイマーが止まるため、
      「ショートカット」App経由で時計アプリのタイマーを起動する */
 function isHeavy(item) { return !!item && item.repMax <= 8; }
-/* ウォームアップの目安：その日の最初の重い種目だけ、本番の40%×6回 → 本番の80%×本番と同じ回数
+/* ウォームアップの目安：その日の最初の重い種目（自重の種目は除く）だけ、本番の40%×6回 → 本番の80%×本番と同じ回数
    Ribeiro 2020（doi:10.3390/ijerph17186882）：1RMの80%×6回の本番の前に
    「本番の40%×6回 → 80%×6回」がベンチで最も良く、スクワットでは「80%×6回」が最も良かった。軽い重さだけでは足りない。
    研究は本番6回だったので、2段目の回数は本番の回数に合わせる（デッドリフト3〜5回なら同じ回数）
    2種目目以降は体が温まっているので出さない。バーベルは付け外ししやすい5kg単位・最低20kg（バーのみ） */
 const BARBELL = new Set(['bench', 'squat', 'deadlift', 'ohp', 'rdl']);
+const BODYWEIGHT = new Set(['pullup', 'hanging_lr']); // 自重の種目：記録する重さは「追加の重り」（自重なら0）
 const WARMUP_STEPS = [{ pct: 0.4, r: 6 }, { pct: 0.8, r: 'work' }];
 function warmupWeight(exerciseId, workW, pct) {
   const bar = BARBELL.has(exerciseId);
@@ -805,7 +808,7 @@ function warmPlanHtml(i, e) {
   return `<div class="chips"><span class="lbl">W-UP</span>${plan.map(x => `<button class="chip" data-action="addWarmPreset" data-i="${i}" data-w="${x.w}" data-r="${x.r}">${fmtW(x.w)}×${x.r}</button>`).join('')}</div>`;
 }
 
-function firstHeavyIndex(t) { return t.items.findIndex(isHeavy); }
+function firstHeavyIndex(t) { return t.items.findIndex(it => isHeavy(it) && !BODYWEIGHT.has(it.exerciseId)); } // 自重の種目（懸垂）は重さの段階を作れないので飛ばす
 function restSeconds(item) { return item?.rest ?? (isHeavy(item) ? 180 : 90); }
 
 // 予備：「ショートカット」App経由で時計のタイマーを起動
@@ -1027,10 +1030,9 @@ function renderTabs() {
    - 自重の種目（懸垂など）は、体重＋追加の重りを重さとして計算する（liftLoad） */
 function e1rm(w, r) { return r >= 1 && r <= 10 && w > 0 ? (r === 1 ? w : w * (1 + r / 30)) : null; } // 1回は実際の1RMそのもの
 
-/* 自重の種目：記録する重さは「追加の重り」（自重なら0）。推定1RMは体重＋追加の重りで出す
+/* 自重の種目（BODYWEIGHT）：推定1RMは体重＋追加の重りで出す
    懸垂の1RMは、体重に重りを足すか補助して1回できる重さで測る（Johnson 2009, doi:10.1519/JSC.0b013e3181a2d7f5）
    体重はその日の記録。無ければその日より前の最後の記録、それも無ければ後の最初の記録。体重の記録が1つも無ければ出さない */
-const BODYWEIGHT = new Set(['pullup', 'hanging_lr']);
 function bodyWeightOn(date) {
   let before = null, after = null;
   for (const b of data.body) {
@@ -1316,7 +1318,7 @@ const REFS = [
     ['胸は水平の日に10セットまとめる', '1回に同じ部位へ約11セットを超えると、筋肥大の上積みが見えなくなる', 'Remmert 2026', '10.1007/s40279-026-02590-6'],
     ['ダンベルフライ（2回目のベンチの代わり）', 'ダンベルフライとダンベルベンチで、胸の大きくなり方は同じ（経験者・10週）', "Dell'Avanzi 2026", '10.1519/JSC.0000000000005739'],
     ['インクラインの角度は30〜45°', '胸の上部は30°で最もよく働き、45°を超えると肩の前が主になる（筋電図の研究。筋肥大では未確認）', 'Rodríguez-Ridao 2020', '10.3390/ijerph17197339'],
-    ['各日の最初に重い種目', '筋力は先にやった種目ほど伸びる。筋肥大は順番で変わらない', 'Nunes 2021', '10.1080/17461391.2020.1733672'],
+    ['各日の最初に重い種目（垂直の日は懸垂を先に）', '筋力は先にやった種目ほど伸びる。筋肥大は順番で変わらない', 'Nunes 2021', '10.1080/17461391.2020.1733672'],
     ['脚は週1回', '若い人は量を1/3や1/9に減らしても、32週間筋肉の太さを保てた', 'Bickel 2011', '10.1249/MSS.0b013e318207c15d'],
     ['〃', '週1回・1種目1セットでも、重さを保てば筋力と筋量は保てる（総説）', 'Spiering 2021', '10.1519/JSC.0000000000003964'],
     ['週3回で達成・4回で満点', 'ジムに入会したばかりの人は、週4回以上を6週間続けると運動が習慣になった', 'Kaushal 2015', '10.1007/s10865-015-9640-7'],
