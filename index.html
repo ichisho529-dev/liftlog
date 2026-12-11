@@ -441,18 +441,27 @@ const DEFAULT_EXERCISES = [
   { id: 'db_fly',       name: 'ダンベルフライ',             step: 2 }, // ダンベルベンチと胸の大きくなり方は同じ（Dell'Avanzi 2026）
 ];
 
-/* メニュー（2026-12-10 合意版：上半身を水平と垂直の日に分ける）
+/* メニュー（2026-12-10 合意版：上半身を水平と垂直の日に分ける。2026-12-11 合意で、ベンチと懸垂を上半身の2日の両方に入れた）
    - kind: 'main' = 3日ローテーション（水平→垂直→脚）、'min' = 忙しい日の最低ライン（ローテーションを進めない）
    - 分け方は本人の希望。週のセット数をそろえれば、頻度や分け方で筋肥大はほぼ変わらない
      （Pelland 2026, doi:10.1007/s40279-025-02344-w／Ramos-Campo 2024, doi:10.1519/JSC.0000000000004774）
-   - 胸は水平の日に10セットまとめる。1回に同じ部位へ約11セットまでは上積みがある（Remmert 2026, doi:10.1007/s40279-026-02590-6）
-   - ダンベルフライは2回目のベンチの代わり。ダンベルベンチと胸の大きくなり方は同じ（Dell'Avanzi 2026, doi:10.1519/JSC.0000000000005739）。
-     同じ日にベンチを2回入れると「前回の記録」を区別できないため
+   - 目標（目標日の体重でベンチと懸垂を3×5）のため、2種目は上半身の2日の両方でやる。1周で各5セット（その日の中心の種目は3セット、もう一方は2セット）。
+     頻度を上げると筋力は伸びやすいが、効いているのは主にその種目のセット数が増えること（Grgic 2018, doi:10.1007/s40279-018-0872-x。被験者は主に初心者）。
+     その分、目標から遠い補助種目を1セットずつ減らし、部位ごとの量はほぼ同じにした
+     （減量中、1種目3セットと5セットで除脂肪量の減り方は同じ：Roth 2023, doi:10.1111/sms.14237）
+   - 2回目のベンチ・懸垂は同じ回数範囲にする。「前回の記録」は同じ種目・同じ回数範囲でつながるので、重さの上げ方は1本のまま。
+     重量アップは予定のセット数をこなした記録が条件なので、2セットの日の記録から3セットの日へは上げない（3セットで確かめてから）
+   - 最低ライン X・Y は「脚1種目＋ベンチ＋懸垂」。忙しい日も目標の2種目をやる
+   - 胸は水平の日に8セット（＋垂直の日にベンチ2セット）。1回に同じ部位へ約11セットまでは上積みがある（Remmert 2026, doi:10.1007/s40279-026-02590-6）
+   - ダンベルフライは水平の日の2つ目の胸の補助。ダンベルベンチと胸の大きくなり方は同じ（Dell'Avanzi 2026, doi:10.1519/JSC.0000000000005739）。
+     同じ日にベンチを2回入れると「前回の記録」を区別できないため、同じ日の2つ目はフライにしている
    - インクラインのベンチの角度は30〜45°。胸の上部は30°で最もよく働き、45°を超えると肩の前が主になる
      （Rodríguez-Ridao 2020, doi:10.3390/ijerph17197339。筋電図の研究で、筋肥大で確かめたものではない）
-   - 各日の最初に重い種目を置く。筋力は先にやった種目ほど伸び、筋肥大は順番で変わらない（Nunes 2021, doi:10.1080/17461391.2020.1733672）
-   - 垂直の日は懸垂を OHP より先にする（2026-12-11 合意：体重での懸垂を目標にしたため、懸垂の筋力を優先する）。
-     懸垂は4〜8回の重い種目（休憩3分・余力2〜3回・推定1RMは体重込み）。本番の5回が回数範囲に入る
+   - 各日の最初に、その日の中心の目標種目を置く（水平の日＝ベンチ、垂直の日＝懸垂）。筋力は先にやった種目ほど伸び、筋肥大は順番で変わらない
+     （Nunes 2021, doi:10.1080/17461391.2020.1733672）
+   - 懸垂は4〜8回の重い種目（休憩3分・余力2〜3回・推定1RMは体重込み）。本番の5回が回数範囲に入る。最大回数のテストを見て見直す。
+     限界の手前で止める：自重の懸垂を週2回・8週、速度が25%落ちたところで止めた群は全項目が伸び、50%まで続けた群は伸びなかった
+     （Sánchez-Moreno 2020, doi:10.1519/JSC.0000000000003500。懸垂が平均16回できる人）
    - 脚は週1回。今ある筋肉は少ない量でも保てる（Bickel 2011, doi:10.1249/MSS.0b013e318207c15d）
    - repMin〜repMax: 目標の回数範囲。全セットで repMax に届いたら重量を上げる
    - 回数の上限が8回以下の種目は「重い種目」として扱う（isHeavy）：休憩3分・目標 余力2〜3回・推定1RMの対象
@@ -467,15 +476,17 @@ const DEFAULT_EXERCISES = [
 const DEFAULT_TEMPLATES = [
   { id: 'horiz', kind: 'main', name: '水平 ベンチ', items: [
     { exerciseId: 'bench',      sets: 3, repMin: 4,  repMax: 6 },
+    { exerciseId: 'pullup',     sets: 2, repMin: 4,  repMax: 8, startW: 0 }, // 懸垂の2回目（垂直の日と同じ回数範囲）
     { exerciseId: 'cs_row',     sets: 3, repMin: 8,  repMax: 12 },
-    { exerciseId: 'incline_db', sets: 4, repMin: 8,  repMax: 12 }, // 角度30〜45°
-    { exerciseId: 'db_fly',     sets: 3, repMin: 10, repMax: 15 },
+    { exerciseId: 'incline_db', sets: 3, repMin: 8,  repMax: 12 }, // 角度30〜45°
+    { exerciseId: 'db_fly',     sets: 2, repMin: 10, repMax: 15 },
     { exerciseId: 'oh_tri',     sets: 2, repMin: 10, repMax: 15 },
   ]},
   { id: 'vert', kind: 'main', name: '垂直 懸垂', items: [
     { exerciseId: 'pullup',     sets: 3, repMin: 4,  repMax: 8, startW: 0 },
-    { exerciseId: 'ohp',        sets: 3, repMin: 5,  repMax: 8 },
-    { exerciseId: 'latpull',    sets: 3, repMin: 8,  repMax: 12 },
+    { exerciseId: 'bench',      sets: 2, repMin: 4,  repMax: 6 }, // ベンチの2回目（水平の日と同じ回数範囲）
+    { exerciseId: 'ohp',        sets: 2, repMin: 5,  repMax: 8 },
+    { exerciseId: 'latpull',    sets: 2, repMin: 8,  repMax: 12 },
     { exerciseId: 'side_raise', sets: 4, repMin: 12, repMax: 20 },
     { exerciseId: 'cable_curl', sets: 2, repMin: 10, repMax: 15 },
   ]},
@@ -489,12 +500,12 @@ const DEFAULT_TEMPLATES = [
   { id: 'x', kind: 'min', name: '最低ライン X', items: [
     { exerciseId: 'squat',  sets: 3, repMin: 4, repMax: 6 },
     { exerciseId: 'bench',  sets: 3, repMin: 4, repMax: 6 },
-    { exerciseId: 'cs_row', sets: 3, repMin: 8, repMax: 12 },
+    { exerciseId: 'pullup', sets: 3, repMin: 4, repMax: 8, startW: 0 },
   ]},
   { id: 'y', kind: 'min', name: '最低ライン Y', items: [
     { exerciseId: 'deadlift', sets: 2, repMin: 3, repMax: 5 },
-    { exerciseId: 'ohp',      sets: 3, repMin: 5, repMax: 8 },
-    { exerciseId: 'latpull',  sets: 3, repMin: 8, repMax: 12 },
+    { exerciseId: 'bench',    sets: 3, repMin: 4, repMax: 6 },
+    { exerciseId: 'pullup',   sets: 3, repMin: 4, repMax: 8, startW: 0 },
   ]},
 ];
 
@@ -545,7 +556,7 @@ const RETIRED_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/11c'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/11d'; // 設定画面の右上に出す。新しい版になったかの確認用
 // 週の回数：3回で達成、4回で満点（習慣の目標は週3〜4回で合意。ジムに入会したばかりの人は週4回以上を6週間続けると習慣になった：
 // Kaushal 2015, doi:10.1007/s10865-015-9640-7。3回を「達成」にしたのは選択）
 const WEEKLY_MIN = 3;
@@ -603,6 +614,7 @@ function applyMenu(d) {
 }
 
 function save() {
+  save.count = (save.count || 0) + 1; // 保存の回数（体重の検索表を作り直す合図）
   try {
     // exercises / templates は起動時に組み立て直すので保存しない
     const { exercises, templates, ...rest } = data;
@@ -691,8 +703,10 @@ function lastRecordOf(exerciseId, item) {
 }
 
 /* 停滞の検出（経験則）
-   同じ回数範囲の直近3回で、いちばん重い重量が変わらず、その重量での合計回数も3回前より増えていなければ「停滞」とする。
-   ローテーションでは同じ種目が週1回ほどなので、3回 ≒ 3週間伸びていない状態。
+   同じ回数範囲の記録を新しい順に2週間以上さかのぼり（3回以上）、その間いちばん重い重量が変わらず、
+   その重量での回数も増えていなければ「停滞」とする。週1回の種目なら「3回 ≒ 3週間伸びていない」と同じ。
+   ベンチと懸垂は1周に2回あるので、回数ではなく期間で区切る（回数で区切ると短くなりすぎる）。
+   回数は、セット数の少ない方に合わせて前から数えて比べる（2セットの日と3セットの日を公平に比べるため）。
    減量中でも筋力の伸びは落ちにくい（筋量の伸びは落ちる。1日500kcalを超える不足は避ける：Murphy & Koehler 2022, doi:10.1111/sms.14075）。
    なので停滞は「疲労や食事の不足が大きすぎる」合図として扱い、まず重さを1割ほど下げて積み直す・睡眠と食事を見直す、を提案する。
    調べた結果（PubMed）：
@@ -717,12 +731,21 @@ function topOf(sets) {
   const w = Math.max(...sets.map(x => x.w));
   return { w, reps: sets.filter(x => x.w === w).reduce((a, x) => a + x.r, 0) };
 }
+const STALL = { minRecords: 3, spanDays: 14 };
 function stallOf(exerciseId, item, exceptSessionId) {
-  const recs = sameRangeRecords(exerciseId, item, exceptSessionId).slice(0, 3);
-  if (recs.length < 3) return null;
-  const [a, b, c] = recs.map(e => topOf(e.sets)); // a が最新
-  if (!(a.w === b.w && b.w === c.w && a.reps <= c.reps)) return null;
-  return { w: a.w, n: 3 };
+  const recs = sameRangeRecords(exerciseId, item, exceptSessionId); // 新しい順
+  if (recs.length < STALL.minRecords) return null;
+  const win = [];
+  for (const e of recs) { win.push(e); if (daysBetween(e.date, recs[0].date) >= STALL.spanDays) break; }
+  const newest = win[0], oldest = win[win.length - 1];
+  if (win.length < STALL.minRecords || daysBetween(oldest.date, newest.date) < STALL.spanDays) return null;
+  const w = topOf(newest.sets).w;
+  if (!win.every(e => topOf(e.sets).w === w)) return null;
+  const repsAt = e => e.sets.filter(x => x.w === w).map(x => x.r);
+  const a = repsAt(newest), c = repsAt(oldest), k = Math.min(a.length, c.length);
+  const sum = xs => xs.slice(0, k).reduce((t, r) => t + r, 0);
+  if (sum(a) > sum(c)) return null;
+  return { w, n: win.length };
 }
 
 // 関節の痛み：その種目の直近の記録から、続けて痛みがあった回数を数える
@@ -1033,14 +1056,25 @@ function e1rm(w, r) { return r >= 1 && r <= 10 && w > 0 ? (r === 1 ? w : w * (1 
 /* 自重の種目（BODYWEIGHT）：推定1RMは体重＋追加の重りで出す
    懸垂の1RMは、体重に重りを足すか補助して1回できる重さで測る（Johnson 2009, doi:10.1519/JSC.0b013e3181a2d7f5）
    体重はその日の記録。無ければその日より前の最後の記録、それも無ければ後の最初の記録。体重の記録が1つも無ければ出さない */
+// 体重のある記録を日付順に並べた表。保存のたび・記録の配列が入れ替わったときに作り直す
+// （懸垂のセットごとに全記録を見ると、2年分の記録で推定1RMの画面が遅くなるため）
+let weightIndex = null;
+function weightList() {
+  const b = data.body, n = save.count || 0;
+  if (weightIndex && weightIndex.ref === b && weightIndex.len === b.length && weightIndex.n === n) return weightIndex.list;
+  const list = b.filter(x => x.weight != null).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+  weightIndex = { ref: b, len: b.length, n, list };
+  return list;
+}
+// その日の体重：その日の記録 → 無ければ前の最後の記録 → 無ければ後の最初の記録
 function bodyWeightOn(date) {
-  let before = null, after = null;
-  for (const b of data.body) {
-    if (b.weight == null) continue;
-    if (b.date <= date) { if (!before || b.date > before.date) before = b; }
-    else if (!after || b.date < after.date) after = b;
-  }
-  return (before || after)?.weight ?? null;
+  const list = weightList();
+  if (!list.length) return null;
+  let lo = 0, hi = list.length - 1, k = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (list[m].date <= date) { k = m; lo = m + 1; } else hi = m - 1; }
+  if (k < 0) return list[0].weight;
+  while (k > 0 && list[k - 1].date === list[k].date) k--; // 同じ日が2つあれば先の記録（今までと同じ）
+  return list[k].weight;
 }
 function liftLoad(exerciseId, w, date) {
   if (!BODYWEIGHT.has(exerciseId)) return w;
@@ -1315,10 +1349,14 @@ const REFS = [
     ['オーバーヘッドエクステンション', '腕を頭上にした方が三頭筋の筋肥大が大きい', 'Maeo 2023', '10.1080/17461391.2022.2100279'],
     ['メニューの分け方：水平・垂直・脚の3日', '週のセット数をそろえれば、頻度で筋肥大はほぼ変わらない（筋力は頻度が多いほど少し伸びる）', 'Pelland 2026', '10.1007/s40279-025-02344-w'],
     ['〃', '分割法と全身法で、筋肥大と筋力に差はなかった', 'Ramos-Campo 2024', '10.1519/JSC.0000000000004774'],
-    ['胸は水平の日に10セットまとめる', '1回に同じ部位へ約11セットを超えると、筋肥大の上積みが見えなくなる', 'Remmert 2026', '10.1007/s40279-026-02590-6'],
-    ['ダンベルフライ（2回目のベンチの代わり）', 'ダンベルフライとダンベルベンチで、胸の大きくなり方は同じ（経験者・10週）', "Dell'Avanzi 2026", '10.1519/JSC.0000000000005739'],
+    ['ベンチと懸垂は上半身の2日の両方に（1周で各5セット）', '週の頻度が多いほど筋力は伸びたが、効いていたのは主にセット数の増加（量をそろえると差なし）。上半身の多関節種目ではっきり（被験者は主に初心者）', 'Grgic 2018', '10.1007/s40279-018-0872-x'],
+    ['〃 その分、補助種目を1セットずつ減らす', '減量中、1種目3セットと5セットで除脂肪量の減り方は同じ（経験者38人・6週）', 'Roth 2023', '10.1111/sms.14237'],
+    ['胸は1日11セットまで（水平の日8・垂直の日2）', '1回に同じ部位へ約11セットを超えると、筋肥大の上積みが見えなくなる', 'Remmert 2026', '10.1007/s40279-026-02590-6'],
+    ['ダンベルフライ（水平の日の2つ目の胸）', 'ダンベルフライとダンベルベンチで、胸の大きくなり方は同じ（経験者・10週）', "Dell'Avanzi 2026", '10.1519/JSC.0000000000005739'],
     ['インクラインの角度は30〜45°', '胸の上部は30°で最もよく働き、45°を超えると肩の前が主になる（筋電図の研究。筋肥大では未確認）', 'Rodríguez-Ridao 2020', '10.3390/ijerph17197339'],
-    ['各日の最初に重い種目（垂直の日は懸垂を先に）', '筋力は先にやった種目ほど伸びる。筋肥大は順番で変わらない', 'Nunes 2021', '10.1080/17461391.2020.1733672'],
+    ['各日の最初はその日の中心の目標種目（水平＝ベンチ・垂直＝懸垂）', '筋力は先にやった種目ほど伸びる。筋肥大は順番で変わらない', 'Nunes 2021', '10.1080/17461391.2020.1733672'],
+    ['懸垂は限界の手前で止める', '自重の懸垂を週2回・8週：速度が25%落ちたところで止めた群は全項目が伸び、50%まで続けた群は伸びなかった（最大回数の群の差は有意でない。平均16回できる人）', 'Sánchez-Moreno 2020', '10.1519/JSC.0000000000003500'],
+    ['ラットプルダウンを残す（懸垂の補助）', 'ラットプルダウンの8週間で、懸垂の回数が増えた（運動習慣のある男性）', 'Li 2025', '10.1002/ejsc.12243'],
     ['脚は週1回', '若い人は量を1/3や1/9に減らしても、32週間筋肉の太さを保てた', 'Bickel 2011', '10.1249/MSS.0b013e318207c15d'],
     ['〃', '週1回・1種目1セットでも、重さを保てば筋力と筋量は保てる（総説）', 'Spiering 2021', '10.1519/JSC.0000000000003964'],
     ['週3回で達成・4回で満点', 'ジムに入会したばかりの人は、週4回以上を6週間続けると運動が習慣になった', 'Kaushal 2015', '10.1007/s10865-015-9640-7'],
@@ -1352,6 +1390,8 @@ const REFS = [
     ['〃 5回・休憩3分', '中級〜上級の筋力づくりは1〜6RMの重さを中心に、セット間は3〜5分休む（ACSM の指針）', 'ACSM 2009', '10.1249/MSS.0b013e3181915670'],
     ['〃 休憩3分', 'ベンチ1RMの80%で5セット：3分休憩は1〜2分より合計回数が多かった（経験者16人）', 'Willardson 2006', '10.1519/R-17735.1'],
     ['必要な推定1RM＝本番の重さ÷0.85（推定）', '1RMの何%で何回できるかの表（269研究・7289人のまとめ）。ベンチとレッグプレスは別の表、ほかの種目は共通の表', 'Nuzzo 2024', '10.1007/s40279-023-01937-7'],
+    ['本番前：9〜3日前はセット半分、2日前から休む', '1週間の調整のあと2日休むとベンチが上がり、4日休むと下がった（パワーリフター12人・効果は小さい）', 'Burke 2023', '10.1519/JSC.0000000000004564'],
+    ['〃', '本番前の調整（テーパー）の研究はまだ少ない（総説）', 'Travis 2020', '10.3390/sports8090125'],
     ['懸垂の推定1RMは体重込み', '懸垂の1RMは体重に重りを足すか補助して測る。男性は懸垂1RMの80%で約8回（大学生58人）', 'Johnson 2009', '10.1519/JSC.0b013e3181a2d7f5'],
   ]},
 ];
@@ -1360,8 +1400,10 @@ const RULES_OF_THUMB = [
   '「セットが組める」の線：3セットとも5回・3分休憩・余力は問わない。5回は筋力の範囲（1〜6RM）の中からの選択。最低2×5・目標3×5・余裕3×7',
   '本番の重さは目標日の朝（トイレの後）の体重。ベンチは2.5kg単位で切り上げ、懸垂は追加の重りなし。フォームはベンチが胸に触れて弾ませない、懸垂がぶら下がりからあごがバーを越える（反動なし）。どれも判定のための約束',
   '必要な推定1RM＝本番の重さ÷0.85：3分休憩で3×5をこなせるのは1RMの約85%以下と見た推定（回数表と休憩の研究からの推定で、直接確かめた研究は無い）',
-  'テストの週（目標日の12週前・4週前）と本番の前日の知らせは選択',
-  '停滞＝同じ回数範囲で3回伸びていない（「3回」は経験則。1割下げる幅は調査の範囲内）',
+  'テストの週（目標日の12週前・4週前）と本番前の知らせは選択。リハーサルを本番と同じ形（同じ日にベンチ→懸垂）にするのも選択',
+  '本番前の調整の「セット数を半分」は選択（研究ごとに減らし方は違う）。休みを2日にしたのは Burke 2023 に合わせた',
+  'ベンチと懸垂の2回目は「2セット・同じ回数範囲」、減らす補助種目の選び方（目標から遠いもの）は選択',
+  '停滞＝同じ回数範囲で2週間以上（3回以上）伸びていない。セット数が違う日は少ない方に合わせて比べる（「2週間」「3回」は経験則。1割下げる幅は調査の範囲内）',
   'ペース判定：2週続けて目標ペースの半分未満なら遅い（週0.5%なら0.25%、0.7%なら0.35%）、週1%超なら速い（1%は Helms 2014 の上限、「半分」と「2週」は経験則）',
   '残り4週間で計画より1kg以上重ければ週1%まで上げる：「4週間」「1kg」は選択（Garthe 2011 で約1%の群が除脂肪量を保てたのは約5週間）',
   '推定1RMがはっきり下がったら、ペースを0.1%下げる候補（下げ幅は経験則）',
@@ -1720,11 +1762,18 @@ function bwGoalCard() {
    - 本番と同じ条件（重さ・3×5・3分休憩）でいつものトレーニングの中で試す。水平の日にベンチ、垂直の日に懸垂
    - 12週前は、届かなかった種目のセットを足すなど直す時間が残る時期、4週前は本番の前に一度通しておく時期（どちらも選択） */
 const BW_TESTS = [{ days: 84, name: '中間テストの週' }, { days: 28, name: 'リハーサルの週' }];
+/* 本番前の調整：本番の9〜3日前はセット数を半分（重さはそのまま）、2日前と前日は休み。
+   1週間の調整のあと2日休むとベンチが上がり、4日休むと下がった（Burke 2023, doi:10.1519/JSC.0000000000004564。パワーリフター12人・効果は小さい）。
+   調整の研究はまだ少ない（Travis 2020, doi:10.3390/sports8090125）。「半分」は選択（研究ごとに減らし方は違う） */
+const BW_TAPER = { from: 9, rest: 2 };
 function testWeek(t = today()) {
   const P = plan();
   if (!P.isSet) return null;
   if (t === P.goal) return { name: '本番', days: 0, date: P.goal };
-  if (t === addDays(P.goal, -1)) return { name: '明日が本番', days: 1, date: P.goal };
+  const left = daysBetween(t, P.goal);
+  if (left === 1) return { name: '明日が本番', days: 1, date: P.goal };
+  if (left > 1 && left <= BW_TAPER.rest) return { name: 'あさってが本番', days: left, date: P.goal };
+  if (left > BW_TAPER.rest && left <= BW_TAPER.from) return { name: '本番前の調整', days: left, date: P.goal, taper: true };
   for (const x of BW_TESTS) {
     const d = addDays(P.goal, -x.days), mon = mondayOf(d);
     if (t >= mon && t <= addDays(mon, 6)) return { ...x, date: d, mon };
@@ -1737,12 +1786,15 @@ function testCard() {
   const weeks = planWeeks(), goalW = weeks[weeks.length - 1].target;
   const tw0 = tw.days === 0 ? bodyOf(today())?.weight : null;
   const bar = bwGoalLoads(tw0 || goalW).bench;
-  const how = tw.days === 0
-    ? (tw0 ? `今朝の体重 ${fmtW(tw0)}kg → ベンチ ${fmtW(bar)}kg・懸垂は自重。` : '朝トイレの後に体重を量って記録 → ベンチは2.5kg単位で切り上げ、懸垂は自重。')
-    : tw.days === 1 ? '明日の朝トイレの後に体重を量る → ベンチは2.5kg単位で切り上げ、懸垂は自重。'
-    : `水平の日はベンチ ${fmtW(bar)}kg、垂直の日は懸垂（自重）で。`;
-  return `<div class="card photo-card test-card"><div class="q">🎯 ${tw.name}<span class="sub">${tw.days > 1 ? `〜${fmtDate(addDays(tw.mon, 6))}` : fmtDate(tw.date)}</span></div>
-    <div class="sub tiny">${how}3セットとも5回を目指す（3分休憩）。ベンチは胸に触れて弾ませない、懸垂はぶら下がりからあごがバーを越える。${tw.days === 84 ? '届かない種目は、残り12週でセットを足す候補。' : ''}</div></div>`;
+  const form = '3セットとも5回を目指す（3分休憩）。ベンチは胸に触れて弾ませない、懸垂はぶら下がりからあごがバーを越える。';
+  const how = tw.taper ? 'セット数を半分に（重さはそのまま）。本番の2日前からは休み。'
+    : tw.days === 2 ? '今日と明日は休み（休みは2日まで。4日空けるとベンチが下がった研究がある）。'
+    : tw.days === 1 ? `今日は休み。明日の朝トイレの後に体重を量る → ベンチは2.5kg単位で切り上げ、懸垂は自重。ベンチ→懸垂の順で。${form}`
+    : tw.days === 0 ? `${tw0 ? `今朝の体重 ${fmtW(tw0)}kg → ベンチ ${fmtW(bar)}kg・懸垂は自重。` : '朝トイレの後に体重を量って記録 → ベンチは2.5kg単位で切り上げ、懸垂は自重。'}ベンチ→懸垂の順で。${form}`
+    : tw.days === 28 ? `本番と同じ形で：水平の日にベンチ ${fmtW(bar)}kg → 懸垂（自重）、どちらも3セット。${form}`
+    : `水平の日はベンチ ${fmtW(bar)}kg、垂直の日は懸垂（自重）で。${form}届かない種目は、残り12週でセットを足す候補。`;
+  return `<div class="card photo-card test-card"><div class="q">🎯 ${tw.name}<span class="sub">${tw.mon ? `〜${fmtDate(addDays(tw.mon, 6))}` : fmtDate(tw.date)}</span></div>
+    <div class="sub tiny">${how}</div></div>`;
 }
 function testDates() {
   const P = plan(), out = new Set();
@@ -2299,7 +2351,7 @@ function renderSession() {
         const st = stallOf(e.exerciseId, target, d.id);
         if (st) {
           const down = Math.max(0, Math.round(st.w * 0.9 / ex.step) * ex.step);
-          html += `<div class="progress hold"><span>＝ ${fmtW(st.w)}kgで3回伸びていない<span class="sub-line">1割下げて積み直す候補。睡眠と食事も確認</span></span>
+          html += `<div class="progress hold"><span>＝ ${BODYWEIGHT.has(e.exerciseId) && !st.w ? '自重' : `${fmtW(st.w)}kg`}で2週間伸びていない<span class="sub-line">1割下げて積み直す候補。睡眠と食事も確認</span></span>
             ${num(e.input.w) > down ? `<button class="chip" data-action="stallReset" data-i="${i}" data-w="${round2(down)}">${fmtW(round2(down))}kg</button>` : ''}</div>`;
         }
       }

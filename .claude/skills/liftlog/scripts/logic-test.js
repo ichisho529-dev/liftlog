@@ -41,7 +41,7 @@ async function withData(sessions, fn) {
   });
   // 補助種目は余力0でも上げる
   await withData([ses('a', '2026-12-01', 'u1', 'cs_row', S(20, [12, 12, 12]), 0)], async p => {
-    const r = await p.evaluate(() => { actions.start({ id: 'horiz' }); return data.draft.entries[1].input; });
+    const r = await p.evaluate(() => { actions.start({ id: 'horiz' }); return data.draft.entries.find(e => e.exerciseId === 'cs_row').input; });
     check('accessory + RIR0 → still progresses', r.w === 22 && r.r === 8, r);
   });
   // 上限に届いていなければ据え置き
@@ -68,6 +68,36 @@ async function withData(sessions, fn) {
   ], async p => {
     const st = await p.evaluate(() => stallOf('bench', findTemplate('horiz').items[0]));
     check('other rep range is not mixed in', st === null, st);
+  });
+  // 停滞は2週間以上さかのぼって判定する（ベンチは1周に2回あるので回数で区切らない）。2セットの日と3セットの日はセット数をそろえて比べる
+  await withData([
+    ses('a', '2026-12-01', 'horiz', 'bench', S(60, [5, 5, 5])), ses('b', '2026-12-04', 'vert', 'bench', S(60, [5, 5])), ses('c', '2026-12-06', 'x', 'bench', S(60, [5, 5, 5])),
+    ses('d', '2026-12-11', 'horiz', 'bench', S(60, [5, 5, 5])), ses('e', '2026-12-15', 'vert', 'bench', S(60, [6, 6])),
+  ], async p => {
+    const st = await p.evaluate(() => stallOf('bench', findTemplate('horiz').items[0]));
+    check('no stall when a 2-set day beats the same sets of a 3-set day', st === null, st);
+  });
+  await withData([
+    ses('a', '2026-12-01', 'horiz', 'bench', S(60, [5, 5, 4])), ses('b', '2026-12-04', 'vert', 'bench', S(60, [5, 5])), ses('c', '2026-12-08', 'horiz', 'bench', S(60, [5, 5, 4])),
+    ses('d', '2026-12-11', 'vert', 'bench', S(60, [5, 5])), ses('e', '2026-12-15', 'horiz', 'bench', S(60, [5, 5, 4])),
+  ], async p => {
+    const st = await p.evaluate(() => stallOf('bench', findTemplate('vert').items[1]));
+    check('stall detected after 2 flat weeks of twice-weekly bench', st && st.w === 60 && st.n === 5, st);
+  });
+  await withData([
+    ses('a', '2026-12-01', 'horiz', 'bench', S(60, [5, 5, 4])), ses('b', '2026-12-04', 'vert', 'bench', S(60, [5, 5])), ses('c', '2026-12-08', 'horiz', 'bench', S(60, [5, 5, 4])),
+  ], async p => {
+    const st = await p.evaluate(() => stallOf('bench', findTemplate('horiz').items[0]));
+    check('no stall within less than 2 weeks', st === null, st);
+  });
+  // 2回目のベンチ（垂直の日・2セット）：同じ回数範囲の記録をつなぐ。3セットの記録からは上げ、2セットの記録から3セットの日へは上げない
+  await withData([ses('a', '2026-12-01', 'horiz', 'bench', S(60, [6, 6, 6]), 1)], async p => {
+    const r = await p.evaluate(() => { actions.start({ id: 'vert' }); return data.draft.entries[1]; });
+    check('vertical-day bench continues from the horizontal day (+2.5kg)', r.exerciseId === 'bench' && r.input.w === 62.5 && r.input.r === 4, r);
+  });
+  await withData([ses('a', '2026-12-01', 'vert', 'bench', S(60, [6, 6]), 1)], async p => {
+    const r = await p.evaluate(() => { actions.start({ id: 'horiz' }); return data.draft.entries[0]; });
+    check('a 2-set record does not raise the 3-set day', r.input.w === 60 && !r.autoUp, r);
   });
   // 推定1RMの4週間の変化：28日以上前の2回の高い方 vs それより後の直近2回の高い方
   await withData([], async p => {
@@ -180,7 +210,8 @@ async function withData(sessions, fn) {
     const tw = await p.evaluate(() => {
       const keep = data.settings.plan, t = today(), res = {};
       const at = d => { data.settings.plan = { start: addDays(t, -150), goal: addDays(t, d) }; const w = testWeek(); return w ? w.name : null; };
-      res.names = [at(84), at(28), at(1), at(0), at(50), at(98)];
+      res.names = [at(84), at(28), at(9), at(3), at(2), at(1), at(0), at(10), at(50), at(98)];
+      res.cards = [9, 2, 1, 28].map(d => { at(d); return testCard(); });
       data.settings.plan = { start: addDays(t, -150) }; res.unset = testWeek();
       data.settings.plan = { start: addDays(t, -150), goal: t }; data.body = [{ date: addDays(t, -1), weight: null, abs: 1 }];
       res.photo = photoCard().includes('目標日の写真');
@@ -188,8 +219,11 @@ async function withData(sessions, fn) {
       data.body = []; data.settings.plan = keep;
       return res;
     });
-    check('test weeks: 12 and 4 weeks before, the day before and the goal day; none without a goal',
-      tw.names.join() === '中間テストの週,リハーサルの週,明日が本番,本番,,' && tw.unset === null, tw);
+    check('test weeks: 12 and 4 weeks before, taper 9–3 days before, rest 2 days, the goal day; none without a goal',
+      tw.names.join() === '中間テストの週,リハーサルの週,本番前の調整,本番前の調整,あさってが本番,明日が本番,本番,,,' && tw.unset === null, tw);
+    check('taper card: half the sets, then 2 rest days; rehearsal = same day bench → pull-ups',
+      tw.cards[0].includes('セット数を半分') && tw.cards[1].includes('今日と明日は休み') && tw.cards[2].includes('今日は休み')
+      && tw.cards[3].includes('水平の日にベンチ') && tw.cards[3].includes('どちらも3セット'), tw.cards);
     check('goal day asks for a photo even if one was taken this month', tw.photo && tw.photoDone, tw);
   });
   // メニュー（2026-12-10〜）：水平→垂直→脚の3日。週のセット数（補助0.5）と、前のメニューからローテーションを引き継ぐこと
@@ -212,17 +246,22 @@ async function withData(sessions, fn) {
       res.e1rmIds = e1rmExerciseIds();
       const v = findTemplate('vert');
       res.vert = v.items.slice(0, 2).map(i => `${i.exerciseId}:${i.repMin}-${i.repMax}`).join();
+      const h = findTemplate('horiz');
+      res.horiz = h.items.slice(0, 2).map(i => `${i.exerciseId}:${i.sets}x${i.repMin}-${i.repMax}`).join();
+      res.minIds = minTemplates().map(t => t.items.map(i => i.exerciseId).join('+')).join();
       res.warm = firstHeavyIndex(v); res.rest = restSeconds(v.items[0]);
       return res;
     });
     check('menu: 3-day rotation horiz → vert → legs, minimum X/Y', r.mains.join() === 'horiz,vert,legs' && r.mins.join() === 'x,y', r);
     check('menu: weekly sets per rotation (fractional)',
-      JSON.stringify(r.vol) === JSON.stringify({ 胸: 10, 背中: 9, 肩: 10.5, 二頭: 6.5, 三頭: 7, 四頭: 3, '尻・ハム': 6.5, 腹: 8 }), r.vol);
+      JSON.stringify(r.vol) === JSON.stringify({ 胸: 10, 背中: 10, 肩: 10, 二頭: 7, 三頭: 7, 四頭: 3, '尻・ハム': 6.5, 腹: 8 }), r.vol);
     check('rotation continues from the old menu (U1→vert, U2→legs, L1/L2→horiz, X does not advance)',
       r.next.none === 'horiz' && r.next.u1 === 'vert' && r.next.u2 === 'legs' && r.next.l1 === 'horiz' && r.next.l2 === 'horiz'
       && r.next.u1thenX === 'vert' && r.next.horiz === 'vert' && r.next.vert === 'legs' && r.next.legs === 'horiz', r.next);
     check('e1RM strip follows the heavy lifts of the menu', r.e1rmIds.join() === 'bench,pullup,ohp,squat', r.e1rmIds);
-    check('vertical day: pull-ups first (4–8, heavy: 3-min rest), warm-up goes to OHP', r.vert === 'pullup:4-8,ohp:5-8' && r.warm === 1 && r.rest === 180, r);
+    check('vertical day: pull-ups first (4–8, heavy: 3-min rest), then bench; warm-up goes to bench', r.vert === 'pullup:4-8,bench:4-6' && r.warm === 1 && r.rest === 180, r);
+    check('horizontal day: bench 3 sets, then pull-ups 2 sets in the same range', r.horiz === 'bench:3x4-6,pullup:2x4-8', r.horiz);
+    check('minimum lines: one leg lift + bench + pull-ups', r.minIds === 'squat+bench+pullup,deadlift+bench+pullup', r.minIds);
   });
   // 前のメニュー（U1）の記録：名前はそのまま、回数範囲が同じなら古い最低ラインXより新しいU1を「前回」にする。一覧には出さない
   await withData([ses('a', '2026-12-06', 'x', 'bench', S(60, [6, 6, 6])), ses('b', '2026-12-08', 'u1', 'bench', S(62.5, [6, 5, 5]))], async p => {
