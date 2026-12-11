@@ -32,7 +32,7 @@ data = {
 
 `exercises` と `templates` は起動時に `applyMenu` が組み立て直すので保存されない（`exercises` は `buildExercises` が `settings.exUnits` の単位と刻みを重ねる。変えたら `setExUnit` → `applyMenuExercises`）。
 
-**重さの単位。** 記録の `w` はいつも kg。lb にした種目は、記録中の入力欄 `draft.entries[].input.w`（と `autoUp`・直している途中の控え `ui.editSet.back`）だけ画面の単位（lb）で持つ。kg ↔ 画面の単位は `toKg` / `toDisp`、表示は `fmtU`（数だけ）/ `fmtWU`（単位つき）/ `lbMark`（lb の種目だけ「 lb」）、1段階上は `nextUpW`、目盛り合わせは `snapU`。単位や刻みを変えるのは `changeExUnit`（入力欄を換算し、自動アップの欄は新しい刻みで上げ直す）。バーベル種目（`BARBELL`）は kg 固定。
+**重さの単位。** 記録の `w` はいつも kg。lb にした種目は、記録中の入力欄 `draft.entries[].input.w`（と `autoUp`・直している途中の控え `ui.editSet.back`）だけ画面の単位（lb）で持つ。kg ↔ 画面の単位は `toKg` / `toDisp`、表示は `fmtU`（数だけ）/ `fmtWU`（単位つき）/ `lbMark`（lb の種目だけ「 lb」）、1段階上は `nextUpW`、目盛り合わせは `snapU`。単位や刻みを変えるのは `changeExUnit`（入力欄・修正画面で打ち直した欄を換算し、自動アップの欄は新しい刻みで上げ直す）。バーベル種目（`BARBELL`）は kg 固定。単位のボタンと選ぶ欄は `unitBtnHtml` / `unitPickHtml` で、記録画面と修正画面の両方に出す（開いている欄は `ui.unitOpen`：記録画面 `'s'+番号`、修正画面 `'e'+番号`）。kg で打っていた端数の記録を lb の目盛りにそろえるのは `snapRecords`（目盛りから 1.2lb 以内だけ。`gridKg` / `recordSetsOf` / `offGridCount`。取り消しできる）。
 
 `customTemplates` が空・壊れている（kind:'main' が無い）ときは `applyMenu` が `null` に戻して初期メニューを使う。初期メニューに戻すときは `null` にする。
 

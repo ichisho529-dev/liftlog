@@ -313,6 +313,9 @@
   .unit-pick .chip { min-height: 44px; min-width: 46px; padding: 0 8px; }
   .unit-pick .lbl { min-width: 2.6em; }
   .unit-pick .tiny { margin: -2px 0 8px; }
+  .unit-pick .snap-btn { min-height: 48px; margin-bottom: 6px; font-size: 15px; font-weight: 700; }
+  .edit-head .unit-btn { margin: 0 auto; }  /* 修正画面：重さの列の見出し。画面に余裕があるので押せる高さをそのまま取る */
+  .card > .unit-pick { margin: 4px 0 10px; }
   .stepper .ctrl { display: flex; gap: 8px; }
   /* 連打するボタンは約10mm（60pt）。片手の親指で続けて押すときの目安 9.6mm 以上（Parhi et al. 2006） */
   .stepper .ctrl button { width: 72px; min-height: 60px; flex: none; font-size: 18px; font-weight: 700; }
@@ -568,7 +571,7 @@ const RETIRED_TEMPLATES = [
      settings.exUnits: { 種目id: { unit: 'kg' | 'lb', step } }（種目ごとの単位と刻み。無い種目は kg・初期の刻み）
    }
    ========================================================= */
-const APP_VERSION = '12/11f'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/11g'; // 設定画面の右上に出す。新しい版になったかの確認用
 // 週の回数：3回で達成、4回で満点（習慣の目標は週3〜4回で合意。ジムに入会したばかりの人は週4回以上を6週間続けると習慣になった：
 // Kaushal 2015, doi:10.1007/s10865-015-9640-7。3回を「達成」にしたのは選択）
 const WEEKLY_MIN = 3;
@@ -734,6 +737,9 @@ function setExUnit(id, v) {
    - 入力中の欄（自動で上げる前の値・直している途中の控えも）は、いったん kg に直してから新しい単位で入れ直す
    - 自動で上げたままの欄は、新しい刻みで上げ直す（kg の +2.5 を lb に直すと 104.7lb のような半端になるため） */
 function changeExUnit(id, v) {
+  // 修正画面で打ち直した欄（文字・今の単位）は、先に kg の数に直す（単位を変えたあと、新しい単位で出し直すため）
+  for (const e of ui.editDraft?.entries || []) if (e.exerciseId === id)
+    for (const x of e.sets) if (typeof x.w === 'string' && x.w.trim() !== '') x.w = toKg(id, num(x.w));
   const d = data.draft, items = d ? findTemplate(d.templateId).items : [];
   const jobs = (d?.entries || []).flatMap((e, k) => {
     if (e.exerciseId !== id) return [];
@@ -747,6 +753,37 @@ function changeExUnit(id, v) {
     j.boxes.forEach((b, k) => { b.w = snapU(id, toDisp(id, j.kgs[k])); });
     if (j.auto) { j.e.autoUp.w = snapU(id, toDisp(id, j.prev.sets[0].w)); j.e.input.w = nextUpW(id, j.prev.sets[0].w); } // 前回の値から作り直す
   }
+}
+/* 記録を lb の目盛りに合わせる（kg に直して打っていた記録を、マシンの lb の値にそろえる。押したときだけ）
+   - 目盛りから1.2lb以内（約0.5kg）で、まだちょうどでないセットだけ直す。もっと離れた記録は別の重さかもしれないので触らない
+   - 対象：保存済みの記録と記録中のセット（W も）。控えの写し（再開中の元の記録・修正画面の打ち直していない欄）も同じに直す */
+function gridKg(id, w) { // 目盛りに合わせた kg。合わせないときは null
+  if (typeof w !== 'number' || !(w > 0)) return null;
+  const step = findExercise(id).step, lb = w / LB, g = Math.round(lb / step) * step, kg = toKg(id, g);
+  return g > 0 && Math.abs(lb - g) <= 1.2 && kg !== w ? kg : null;
+}
+function recordSetsOf(id, withCopies) {
+  const pick = s => (s?.entries || []).filter(e => e.exerciseId === id).flatMap(e => [...e.sets, ...(e.warmups || [])]);
+  const own = data.sessions.flatMap(pick).concat(pick(data.draft));
+  return withCopies ? own.concat(pick(data.draft?.resumedFrom), pick(ui.editDraft)) : own;
+}
+function offGridCount(id) { return unitOf(id) === 'lb' ? recordSetsOf(id).filter(x => gridKg(id, x.w) != null).length : 0; }
+
+// 重さの単位のボタンと、単位・刻みを選ぶ欄（記録画面と修正画面で共通）。key は開いている欄の印（記録画面 's'+番号、修正画面 'e'+番号）
+function unitBtnHtml(id, key) {
+  const u = unitOf(id), ex = findExercise(id);
+  return `<button class="unit-btn ${ui.unitOpen === key ? 'on' : ''}" data-action="unitOpen" data-k="${key}" aria-label="重さの単位と刻み（今は${u}・${ex.step}${u}ずつ）">${u.toUpperCase()} ▾</button>`;
+}
+function unitPickHtml(id) {
+  const u = unitOf(id), ex = findExercise(id), n = offGridCount(id);
+  const eg = n ? recordSetsOf(id).find(x => gridKg(id, x.w) != null) : null;
+  return `<div class="unit-pick">
+    <div class="chips"><span class="lbl">単位</span>${['kg', 'lb'].map(x => `<button class="chip ${u === x ? 'primary' : ''}" data-action="setUnit" data-id="${esc(id)}" data-u="${x}">${x}</button>`).join('')}</div>
+    <div class="chips"><span class="lbl">刻み</span>${(u === 'lb' ? LB_STEPS : KG_STEPS).map(v => `<button class="chip ${ex.step === v ? 'primary' : ''}" data-action="setStep" data-id="${esc(id)}" data-v="${v}">${v}</button>`).join('')}</div>
+    ${n ? `<button class="block snap-btn" data-action="snapRecords" data-id="${esc(id)}">記録を${ex.step}lb刻みに直す</button>
+    <div class="sub tiny">kg で打った端数 ${n}セット（1.2lb以内）。例 ${fmtU(id, eg.w)}→${toDisp(id, gridKg(id, eg.w))}lb</div>` : ''}
+    <div class="sub tiny">この種目だけの設定（記録は kg で保存）</div>
+  </div>`;
 }
 
 function findTemplate(id) {
@@ -2004,7 +2041,7 @@ function planChart() {
    - 前回送った内容と同じなら送らない（無駄な通信と更新履歴を増やさない）
    - トークンは記録データとは別の場所に保存する（バックアップのファイルに混ざらないように） */
 const GH = { tokenKey: 'liftlog-gh-token', shaKey: 'liftlog-gh-sha', hashKey: 'liftlog-gh-hash', statusKey: 'liftlog-gh-status', path: 'data.json' };
-const SYNC_ACTIONS = new Set(['finish', 'saveBody', 'saveWaist', 'undo', 'deleteBody', 'saveEdit', 'deleteSession', 'discard', 'resetMenu', 'createExercise']);
+const SYNC_ACTIONS = new Set(['finish', 'saveBody', 'saveWaist', 'undo', 'deleteBody', 'saveEdit', 'deleteSession', 'discard', 'resetMenu', 'createExercise', 'snapRecords']);
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
@@ -2455,19 +2492,14 @@ function renderSession() {
       });
       // 重さの見出し（KG / LB）。バーベル以外は押すと単位と刻みを選べる（マシンの表示に合わせる）
       const bar = BARBELL.has(e.exerciseId);
-      const wHead = bar ? `<label>KG</label>`
-        : `<button class="unit-btn ${ui.unitOpen === i ? 'on' : ''}" data-action="unitOpen" data-i="${i}" aria-label="重さの単位と刻み（今は${u}・${ex.step}${u}ずつ）">${u.toUpperCase()} ▾</button>`;
+      const wHead = bar ? `<label>KG</label>` : unitBtnHtml(e.exerciseId, 's' + i);
       html += `</div>
         <div class="stepper">${wHead}<div class="ctrl">
           <button data-action="step" data-i="${i}" data-f="w" data-d="-1">−${ex.step}</button>
           <input data-field="w" data-i="${i}" inputmode="decimal" aria-label="重さ（${u}）" value="${esc(e.input.w)}">
           <button data-action="step" data-i="${i}" data-f="w" data-d="1">+${ex.step}</button>
         </div>${bar ? `<div class="plates" id="plates-${i}">${platesHtml(e)}</div>` : ''}</div>
-        ${!bar && ui.unitOpen === i ? `<div class="unit-pick">
-          <div class="chips"><span class="lbl">単位</span>${['kg', 'lb'].map(x => `<button class="chip ${u === x ? 'primary' : ''}" data-action="setUnit" data-i="${i}" data-u="${x}">${x}</button>`).join('')}</div>
-          <div class="chips"><span class="lbl">刻み</span>${(u === 'lb' ? LB_STEPS : KG_STEPS).map(v => `<button class="chip ${ex.step === v ? 'primary' : ''}" data-action="setStep" data-i="${i}" data-v="${v}">${v}</button>`).join('')}</div>
-          <div class="sub tiny">この種目だけの設定（記録は kg で保存）</div>
-        </div>` : ''}
+        ${!bar && ui.unitOpen === 's' + i ? unitPickHtml(e.exerciseId) : ''}
         <div class="stepper"><label>REPS</label><div class="ctrl">
           <button data-action="step" data-i="${i}" data-f="r" data-d="-1">−1</button>
           <input data-field="r" data-i="${i}" inputmode="numeric" value="${esc(e.input.r)}">
@@ -2575,8 +2607,10 @@ function renderDetailEdit(d) {
   let html = `<header class="top"><button class="back-ic" data-action="cancelEdit" aria-label="やめる">‹</button><h1 class="s-title">修正</h1>
       ${datePill('data-edit="date"', d.date)}</header>`;
   d.entries.forEach((e, ei) => {
+    const bar = BARBELL.has(e.exerciseId); // バーベル以外は見出しの単位を押して kg / lb と刻みを選べる（記録画面と同じ設定）
     html += `<div class="card"><div class="detail-ex"><div class="n">${esc(findExercise(e.exerciseId).name)}</div></div>`;
-    if (e.sets.length) html += `<div class="edit-set edit-head"><b></b><span>${unitOf(e.exerciseId)}</span><span>回</span><i></i></div>`;
+    if (e.sets.length) html += `<div class="edit-set edit-head"><b></b>${bar ? '<span>kg</span>' : unitBtnHtml(e.exerciseId, 'e' + ei)}<span>回</span><i></i></div>`;
+    if (e.sets.length && !bar && ui.unitOpen === 'e' + ei) html += unitPickHtml(e.exerciseId);
     e.sets.forEach((x, k) => {
       html += `<div class="edit-set"><b>${k + 1}</b>
         <input class="field" inputmode="decimal" aria-label="${k + 1}セット目の重さ" data-edit="w" data-e="${ei}" data-k="${k}" value="${esc(shown(e.exerciseId, x.w))}">
@@ -2895,21 +2929,34 @@ const actions = {
     save(); render();
   },
 
-  // 重さの単位と刻みを選ぶ欄を開く・閉じる（バーベル以外）
-  unitOpen(ds) { const i = Number(ds.i); ui.unitOpen = ui.unitOpen === i ? null : i; render(); },
+  // 重さの単位と刻みを選ぶ欄を開く・閉じる（バーベル以外。記録画面と修正画面）
+  unitOpen(ds) { ui.unitOpen = ui.unitOpen === ds.k ? null : ds.k; render(); },
   setUnit(ds) {
-    const id = data.draft.entries[Number(ds.i)].exerciseId, u = ds.u === 'lb' ? 'lb' : 'kg';
+    const id = ds.id, u = ds.u === 'lb' ? 'lb' : 'kg';
     if (BARBELL.has(id) || unitOf(id) === u) return;
     changeExUnit(id, u === 'lb' ? { unit: 'lb', step: LB_DEFAULT_STEP } : null);
     save(); render(); // 続けて刻みを選べるように、欄は開いたままにする
   },
   setStep(ds) {
-    const id = data.draft.entries[Number(ds.i)].exerciseId, unit = unitOf(id), v = Number(ds.v);
+    const id = ds.id, unit = unitOf(id), v = Number(ds.v);
     if (BARBELL.has(id) || !(unit === 'lb' ? LB_STEPS : KG_STEPS).includes(v)) return;
     changeExUnit(id, unit === 'kg' && v === baseStep(id) ? null : { unit, step: v });
-    ui.unitOpen = null;
+    if (!offGridCount(id)) ui.unitOpen = null; // 目盛りに合わせられる記録があるときは、直すボタンが見えるよう開いたままにする
     save(); render();
     toast(`${findExercise(id).name}：${v}${unit}ずつ`);
+  },
+  // これまでの記録を lb の目盛りに合わせる（取り消しできる）
+  snapRecords(ds) {
+    const id = ds.id;
+    if (unitOf(id) !== 'lb') return;
+    const n = offGridCount(id);
+    const changed = recordSetsOf(id, true).map(x => ({ x, old: x.w, kg: gridKg(id, x.w) })).filter(c => c.kg != null);
+    if (!changed.length) return;
+    for (const c of changed) c.x.w = c.kg;
+    recomputePRs();
+    ui.unitOpen = null;
+    save(); render();
+    undoToast(`${n}セットを${findExercise(id).step}lb刻みに直しました`, () => { for (const c of changed) c.x.w = c.old; recomputePRs(); });
   },
 
   // 重量を上げたら、回数は範囲の下限から積み直す（ダブルプログレッション）
@@ -3171,10 +3218,10 @@ const actions = {
     ui.screen = 'home'; render();
   },
 
-  openDetail(ds) { ui.editDraft = null; ui.detailId = ds.id; ui.screen = 'detail'; render(); window.scrollTo(0, 0); },
+  openDetail(ds) { ui.editDraft = null; ui.unitOpen = null; ui.detailId = ds.id; ui.screen = 'detail'; render(); window.scrollTo(0, 0); },
 
   editSession() {
-    ui.editDraft = clone(data.sessions.find(s => s.id === ui.detailId));
+    ui.editDraft = clone(data.sessions.find(s => s.id === ui.detailId)); ui.unitOpen = null;
     render(); window.scrollTo(0, 0);
   },
 
@@ -3185,7 +3232,7 @@ const actions = {
     undoToast(`${k + 1}セット目を削除`, () => { ui.editDraft?.entries[ds.e].sets.splice(k, 0, x); });
   },
 
-  cancelEdit() { ui.editDraft = null; render(); window.scrollTo(0, 0); },
+  cancelEdit() { ui.editDraft = null; ui.unitOpen = null; render(); window.scrollTo(0, 0); },
 
   saveEdit() {
     const d = ui.editDraft;

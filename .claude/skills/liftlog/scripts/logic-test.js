@@ -316,8 +316,8 @@ async function withData(sessions, fn) {
       actions.addSet({ i }); res.saved = e.sets[0].w;
       res.chip = renderSession().includes('140×8');
       actions.step({ i, f: 'w', d: 1 }); res.stepped = e.input.w;
-      actions.setUnit({ i, u: 'kg' }); res.toKg = { w: e.input.w, unit: unitOf('latpull'), step: findExercise('latpull').step, units: data.settings.exUnits ?? null };
-      actions.setUnit({ i: data.draft.entries.findIndex(x => x.exerciseId === 'bench'), u: 'lb' }); res.benchUnit = unitOf('bench');
+      actions.setUnit({ id: 'latpull', u: 'kg' }); res.toKg = { w: e.input.w, unit: unitOf('latpull'), step: findExercise('latpull').step, units: data.settings.exUnits ?? null };
+      actions.setUnit({ id: 'bench', u: 'lb' }); res.benchUnit = unitOf('bench');
       return res;
     });
     check('lb: start input snaps old kg record to the grid, auto +10lb', r.start.w === 140 && r.start.r === 8 && r.start.back === 130, r.start);
@@ -333,8 +333,8 @@ async function withData(sessions, fn) {
       actions.start({ id: 'vert' });
       const i = data.draft.entries.findIndex(e => e.exerciseId === 'latpull'), e = data.draft.entries[i], res = {};
       res.kg = { w: e.input.w, back: e.autoUp.w };
-      actions.setUnit({ i, u: 'lb' }); res.lb = { w: e.input.w, back: e.autoUp.w, step: findExercise('latpull').step };
-      actions.setStep({ i, v: 5 }); res.lb5 = { w: e.input.w, back: e.autoUp.w, saved: clone(data.settings.exUnits) };
+      actions.setUnit({ id: 'latpull', u: 'lb' }); res.lb = { w: e.input.w, back: e.autoUp.w, step: findExercise('latpull').step };
+      actions.setStep({ id: 'latpull', v: 5 }); res.lb5 = { w: e.input.w, back: e.autoUp.w, saved: clone(data.settings.exUnits) };
       actions.revertProgress({ i }); res.reverted = e.input.w;
       return res;
     });
@@ -365,9 +365,49 @@ async function withData(sessions, fn) {
       ui.editDraft.entries[0].sets[1].w = '150'; // 2セット目だけ打ち直す（入力欄の値は文字）
       const redraw = renderDetail();
       actions.saveEdit();
-      return { detail: detail.includes('140×10  140×9 lb'), head: edit.includes('<span>lb</span>') && edit.includes('value="140"'), redraw: redraw.includes('value="150"'), sets: data.sessions[0].entries[0].sets.map(x => x.w) };
+      return { detail: detail.includes('140×10  140×9 lb'), head: edit.includes('LB ▾') && edit.includes('value="140"'), redraw: redraw.includes('value="150"'), sets: data.sessions[0].entries[0].sets.map(x => x.w) };
     });
     check('detail and edit screens in lb; edited set → kg, untouched set unchanged', r.detail && r.head && r.redraw && r.sets[0] === 63.5 && r.sets[1] === 68.04, r);
+  });
+  // これまでの記録を lb の目盛りに合わせる：1.2lb 以内の端数だけ直す（W も）。取り消しで元に戻る
+  // 59kg=130.07lb→130、68kg=149.91lb→150、W 27kg=59.52lb→60。57kg=125.66lb は10lb刻みでは離れすぎ（5lb刻みなら125）。58.97kg は130lbちょうど
+  const lat = (id, date, sets, warmups) => ({ id, date, templateId: 'vert', note: '', entries: [{ exerciseId: 'latpull', note: '', rir: 1, sets, ...(warmups ? { warmups } : {}) }] });
+  await withData([lat('s1', '2030-01-01', [{ w: 59, r: 10 }, { w: 68, r: 8 }]), lat('s2', '2030-01-08', [{ w: 57, r: 10 }]), lat('s3', '2030-01-15', [{ w: 58.97, r: 10 }], [{ w: 27, r: 10 }])], async p => {
+    const r = await p.evaluate(() => {
+      const ws = () => sortedSessions().reverse().map(s => s.entries[0].sets.map(x => x.w).concat((s.entries[0].warmups || []).map(x => 'W' + x.w)).join('/')).join(' ');
+      const res = {};
+      res.kgCount = offGridCount('latpull'); // kg のときは出さない
+      setExUnit('latpull', { unit: 'lb', step: 10 });
+      res.count = offGridCount('latpull'); res.btn = unitPickHtml('latpull').includes('記録を10lb刻みに直す') && unitPickHtml('latpull').includes('端数 3セット');
+      actions.snapRecords({ id: 'latpull' }); res.after = ws(); res.left = offGridCount('latpull');
+      actions.undo(); res.undone = ws();
+      actions.setStep({ id: 'latpull', v: 5 }); res.count5 = offGridCount('latpull');
+      return res;
+    });
+    check('snap: counts only near-grid kg records (lb only)', r.kgCount === 0 && r.count === 3 && r.btn, r);
+    check('snap: 59→58.97 (130lb), 68→68.04 (150lb), W 27→27.22 (60lb); 57 and exact values untouched', r.after === '58.97/68.04 57 58.97/W27.22' && r.left === 0, r.after);
+    check('snap: undo restores', r.undone === '59/68 57 58.97/W27', r.undone);
+    check('snap: 5lb step also catches 57kg (→125lb)', r.count5 === 4, r.count5);
+  });
+  // 修正画面でも単位を選べる：見出しのボタンから lb にして、目盛りに合わせる。打ち直した欄は単位を変えても値を保つ
+  await withData([lat('s1', '2030-01-01', [{ w: 59, r: 10 }, { w: 68, r: 8 }]), lat('s2', '2030-01-08', [{ w: 57, r: 10 }])], async p => {
+    const r = await p.evaluate(() => {
+      const res = {};
+      ui.screen = 'detail'; ui.detailId = 's1'; actions.editSession();
+      res.head = renderDetail().includes('data-action="unitOpen" data-k="e0"');
+      actions.unitOpen({ k: 'e0' }); res.panel = renderDetail().includes('class="unit-pick"');
+      actions.setUnit({ id: 'latpull', u: 'lb' }); const h = renderDetail(); res.lb = h.includes('value="130.1"') && h.includes('value="149.9"') && h.includes('端数 2セット');
+      actions.snapRecords({ id: 'latpull' }); const h2 = renderDetail(); res.form = h2.includes('value="130"') && h2.includes('value="150"');
+      actions.cancelEdit(); res.kept = data.sessions.find(s => s.id === 's1').entries[0].sets.map(x => x.w).join('/');
+      ui.detailId = 's2'; actions.editSession();
+      ui.editDraft.entries[0].sets[0].w = '125'; // lb で打ち直した（文字）
+      actions.setUnit({ id: 'latpull', u: 'kg' }); res.typed = renderDetail().includes('value="56.7"');
+      actions.saveEdit(); res.saved = data.sessions.find(s => s.id === 's2').entries[0].sets[0].w;
+      return res;
+    });
+    check('edit screen: unit button in the weight header, panel opens', r.head && r.panel, r);
+    check('edit screen: lb values and the fix button; fixing updates the form and the record', r.lb && r.form && r.kept === '58.97/68.04', r);
+    check('edit screen: a typed lb value survives switching to kg (125lb → 56.7kg)', r.typed && r.saved === 56.7, r);
   });
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
   process.exit(failed ? 1 : 0);

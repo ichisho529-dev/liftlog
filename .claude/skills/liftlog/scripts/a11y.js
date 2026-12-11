@@ -42,7 +42,9 @@ const file = require('path').resolve(process.argv[2] || 'index.html');
   await check('session', () => { actions.start({ id: DEFAULT_TEMPLATES[0].id }); });
   await check('session-open', () => { data.draft.entries[0].sets.push({ w: 40, r: 8 }); ui.openIndex = 0; render(); });
   // 重さの単位を選ぶ欄（バーベル以外の種目を lb にして、欄を開いた状態）
-  await check('session-unit', () => { const i = data.draft.entries.findIndex(e => !BARBELL.has(e.exerciseId)); setExUnit(data.draft.entries[i].exerciseId, { unit: 'lb', step: 10 }); ui.openIndex = i; ui.unitOpen = i; render(); });
+  await check('session-unit', () => { const i = data.draft.entries.findIndex(e => !BARBELL.has(e.exerciseId)); setExUnit(data.draft.entries[i].exerciseId, { unit: 'lb', step: 10 }); ui.openIndex = i; ui.unitOpen = 's' + i; render(); });
+  // 修正画面の単位の欄（目盛りに合わせるボタンが出る刻みにして開く）
+  await check('edit-unit', () => { ui.screen = 'detail'; ui.detailId = sortedSessions()[0].id; actions.editSession(); const ei = ui.editDraft.entries.findIndex(e => !BARBELL.has(e.exerciseId)); setExUnit(ui.editDraft.entries[ei].exerciseId, { unit: 'lb', step: 2.5 }); ui.unitOpen = 'e' + ei; render(); if (!document.querySelector('.snap-btn')) throw new Error('no snap button'); });
   if (errs.length) problems.push('JS エラー: ' + errs.join(' / '));
   console.log(problems.length ? problems.join('\n') : 'OK');
   await b.close();
