@@ -177,6 +177,7 @@
   .ref-row { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
   .ref-row:last-child { border-bottom: none; }
   .keep-row { display: grid; grid-template-columns: 1fr auto 4.5em; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
+  .keep-row.wide { grid-template-columns: 1fr auto 7.5em; }
   .pace.badge { margin: 0; padding: 2px 10px; font-size: 13px; }
   .pace { margin-top: 8px; border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--card2); }
   .pace.slow { background: #2e2a16; color: #e6d48a; } .pace.fast { background: #3a2020; color: #ffc4c4; } .pace.good { background: #16301f; color: #8fe0b0; }
@@ -192,6 +193,8 @@
   .cal-d .tr, .cal-legend .tr { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
   .cal-d .tr { position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%); }
   .cal-d .ms { position: absolute; right: 3px; top: 2px; font-size: 10px; font-style: normal; color: #8fe0b0; }
+  .cal-d .tt { position: absolute; left: 3px; bottom: 2px; font-size: 10px; font-style: normal; color: #ffd166; }
+  .cal-legend .tt { font-style: normal; color: #ffd166; margin-right: 2px; }
   .cal-d .gl { position: absolute; right: 3px; bottom: 2px; font-style: normal; color: #ffd166; }
   .cal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 13px; color: var(--sub); }
   .cal-legend .ms { font-style: normal; color: #8fe0b0; margin-right: 2px; }
@@ -540,7 +543,7 @@ const RETIRED_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/11a'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/11b'; // 設定画面の右上に出す。新しい版になったかの確認用
 // 週の回数：3回で達成、4回で満点（習慣の目標は週3〜4回で合意。ジムに入会したばかりの人は週4回以上を6週間続けると習慣になった：
 // Kaushal 2015, doi:10.1007/s10865-015-9640-7。3回を「達成」にしたのは選択）
 const WEEKLY_MIN = 3;
@@ -1019,9 +1022,30 @@ function renderTabs() {
 /* 推定1RM（e1RM）
    - Epley式：重量 ×（1 + 回数 ÷ 30）。10回を超えるセットは推定がずれやすいので使わない（Reynolds 2006, doi:10.1519/R-15304.1）
    - 1回だけのセットはその重さがそのまま1RM（式に入れると3%高く出るため）
-   - 対象：メニュー上の回数上限が8回以下の種目（＝BIG3＋OHP）。低回数の種目ほど推定が当てになるため
-   - 1セッションにつき、その種目で一番高いセットを1点とする */
+   - 対象：メニュー上の回数上限が8回以下の種目（BIG3＋OHP＋懸垂）。低回数の種目ほど推定が当てになるため
+   - 1セッションにつき、その種目で一番高いセットを1点とする
+   - 自重の種目（懸垂など）は、体重＋追加の重りを重さとして計算する（liftLoad） */
 function e1rm(w, r) { return r >= 1 && r <= 10 && w > 0 ? (r === 1 ? w : w * (1 + r / 30)) : null; } // 1回は実際の1RMそのもの
+
+/* 自重の種目：記録する重さは「追加の重り」（自重なら0）。推定1RMは体重＋追加の重りで出す
+   懸垂の1RMは、体重に重りを足すか補助して1回できる重さで測る（Johnson 2009, doi:10.1519/JSC.0b013e3181a2d7f5）
+   体重はその日の記録。無ければその日より前の最後の記録、それも無ければ後の最初の記録。体重の記録が1つも無ければ出さない */
+const BODYWEIGHT = new Set(['pullup', 'hanging_lr']);
+function bodyWeightOn(date) {
+  let before = null, after = null;
+  for (const b of data.body) {
+    if (b.weight == null) continue;
+    if (b.date <= date) { if (!before || b.date > before.date) before = b; }
+    else if (!after || b.date < after.date) after = b;
+  }
+  return (before || after)?.weight ?? null;
+}
+function liftLoad(exerciseId, w, date) {
+  if (!BODYWEIGHT.has(exerciseId)) return w;
+  const bw = bodyWeightOn(date);
+  return bw === null ? null : bw + (w || 0);
+}
+function setE1rm(exerciseId, set, date) { const load = liftLoad(exerciseId, set.w, date); return load === null ? null : e1rm(load, set.r); }
 
 function e1rmExerciseIds() {
   const ids = [];
@@ -1031,9 +1055,9 @@ function e1rmExerciseIds() {
   return ids;
 }
 
-function bestE1rm(sets) {
+function bestE1rm(sets, exerciseId, date) {
   let best = null;
-  for (const s of sets) { const v = e1rm(s.w, s.r); if (v !== null && (best === null || v > best)) best = v; }
+  for (const s of sets) { const v = setE1rm(exerciseId, s, date); if (v !== null && (best === null || v > best)) best = v; }
   return best;
 }
 
@@ -1041,20 +1065,20 @@ function bestE1rm(sets) {
 function e1rmSeries(exerciseId) {
   return sortedSessions().reverse().map(s => {
     const e = s.entries.find(e => e.exerciseId === exerciseId);
-    const v = e ? bestE1rm(e.sets) : null;
+    const v = e ? bestE1rm(e.sets, exerciseId, s.date) : null;
     return v === null ? null : { date: s.date, v };
   }).filter(Boolean);
 }
 
 // PR判定：保存済みセッションでその種目を2回以上やっている（＝今回が3回目以降）ときだけ
 const PR_MIN_PREV = 2;
-function isPR(exerciseId, w, r, earlierSetsToday) {
+function isPR(exerciseId, w, r, earlierSetsToday, date = data.draft?.date || today()) {
   if (!e1rmExerciseIds().includes(exerciseId)) return false;
-  const v = e1rm(w, r);
+  const v = setE1rm(exerciseId, { w, r }, date);
   if (v === null) return false;
   const series = e1rmSeries(exerciseId);
   if (series.length < PR_MIN_PREV) return false;
-  const best = Math.max(...series.map(p => p.v), bestE1rm(earlierSetsToday) ?? 0);
+  const best = Math.max(...series.map(p => p.v), bestE1rm(earlierSetsToday, exerciseId, date) ?? 0);
   return v > best + 0.01;
 }
 
@@ -1120,7 +1144,7 @@ function renderStrength() {
   }
   // グラフが描ける種目（2回以上記録）だけ出す。空の枠を何個も並べない
   const ids = e1rmExerciseIds(), ready = ids.filter(id => e1rmSeries(id).length >= 2);
-  for (const id of ready) html += `<h2>${esc(findExercise(id).name)}</h2><div class="card">${sparkline(e1rmSeries(id))}</div>`;
+  for (const id of ready) html += `<h2>${esc(findExercise(id).name)}${BODYWEIGHT.has(id) ? ' <span class="sub tiny">体重＋追加の重り</span>' : ''}</h2><div class="card">${sparkline(e1rmSeries(id))}</div>`;
   const wait = ids.filter(id => !ready.includes(id));
   if (wait.length) html += `<div class="card sub tiny">${wait.map(id => esc(findExercise(id).name)).join('・')}：2回記録するとグラフが出ます</div>`;
   return html;
@@ -1321,9 +1345,20 @@ const REFS = [
     ['〃', '12試験のまとめ：体組成は同じ、安静時代謝の下がり方は小さい（太り気味の人で目立ち、トレーニング経験者では小さい）', 'Poon 2025', '10.1093/nutrit/nuad168'],
     ['ウエスト身長比 0.5', 'BMIやウエストだけより病気のリスクをよく見分ける', 'Ashwell 2012', '10.1111/j.1467-789X.2011.00952.x'],
   ]},
+  { area: '体重で3×5（目標の判定）', items: [
+    ['「セットが組める」＝3セット', '1種目2〜3セットは1セットより筋力の伸びが46%大きい（14研究のメタ回帰）', 'Krieger 2009', '10.1519/JSC.0b013e3181b370be'],
+    ['〃 5回・休憩3分', '中級〜上級の筋力づくりは1〜6RMの重さを中心に、セット間は3〜5分休む（ACSM の指針）', 'ACSM 2009', '10.1249/MSS.0b013e3181915670'],
+    ['〃 休憩3分', 'ベンチ1RMの80%で5セット：3分休憩は1〜2分より合計回数が多かった（経験者16人）', 'Willardson 2006', '10.1519/R-17735.1'],
+    ['必要な推定1RM＝本番の重さ÷0.85（推定）', '1RMの何%で何回できるかの表（269研究・7289人のまとめ）。ベンチとレッグプレスは別の表、ほかの種目は共通の表', 'Nuzzo 2024', '10.1007/s40279-023-01937-7'],
+    ['懸垂の推定1RMは体重込み', '懸垂の1RMは体重に重りを足すか補助して測る。男性は懸垂1RMの80%で約8回（大学生58人）', 'Johnson 2009', '10.1519/JSC.0b013e3181a2d7f5'],
+  ]},
 ];
 const RULES_OF_THUMB = [
   '腹筋が見えるかは月1の写真で判断（体脂肪率10〜12%は目安で、研究で決まった数字ではない）。撮り方（朝・同じ場所と明かり・正面と横）も慣習',
+  '「セットが組める」の線：3セットとも5回・3分休憩・余力は問わない。5回は筋力の範囲（1〜6RM）の中からの選択。最低2×5・目標3×5・余裕3×7',
+  '本番の重さは目標日の朝（トイレの後）の体重。ベンチは2.5kg単位で切り上げ、懸垂は追加の重りなし。フォームはベンチが胸に触れて弾ませない、懸垂がぶら下がりからあごがバーを越える（反動なし）。どれも判定のための約束',
+  '必要な推定1RM＝本番の重さ÷0.85：3分休憩で3×5をこなせるのは1RMの約85%以下と見た推定（回数表と休憩の研究からの推定で、直接確かめた研究は無い）',
+  'テストの週（目標日の12週前・4週前）と本番の前日の知らせは選択',
   '停滞＝同じ回数範囲で3回伸びていない（「3回」は経験則。1割下げる幅は調査の範囲内）',
   'ペース判定：2週続けて目標ペースの半分未満なら遅い（週0.5%なら0.25%、0.7%なら0.35%）、週1%超なら速い（1%は Helms 2014 の上限、「半分」と「2週」は経験則）',
   '残り4週間で計画より1kg以上重ければ週1%まで上げる：「4週間」「1kg」は選択（Garthe 2011 で約1%の群が除脂肪量を保てたのは約5週間）',
@@ -1641,6 +1676,79 @@ function goalForecastCard() {
     <div class="sub" style="margin-top:6px">${msg}</div>${early}</div>`;
 }
 
+/* 体重でベンチ・懸垂を3×5：目標日の朝の体重で「セットが組める」かの見込み
+   - 「セットが組める」＝3セットとも5回・3分休憩・余力は問わない。最低2×5、余裕があれば3×7
+     3セット：1種目2〜3セットは1セットより筋力の伸びが大きい（Krieger 2009, doi:10.1519/JSC.0b013e3181b370be）
+     5回：筋力の重さ（1〜6RM）の中からの選択。休憩は3〜5分（ACSM 2009, doi:10.1249/MSS.0b013e3181915670）
+     3分：ベンチ80%を5セットで、3分休憩は1〜2分より回数を保てた（Willardson 2006, doi:10.1519/R-17735.1）
+   - 本番の重さ：目標日の朝（トイレの後）の体重。ベンチは2.5kg単位で切り上げたバー、懸垂は追加の重りなし
+   - 必要な推定1RM＝本番の重さ÷0.85。3分休憩で3×5をこなせるのは1RMの約85%以下と見た推定
+     （1RMの80%で1セット目は約8〜9回：Nuzzo 2024, doi:10.1007/s40279-023-01937-7。懸垂も80%で男性は約8回：Johnson 2009。
+      0.85 は推定で、直接確かめた研究は無い）
+   - 目標日の体重は計画の最終週の値で計算する（本番は当日の朝に量った体重で決め直す）
+   - 今の推定1RMは直近2回の高い方（1回ごとのぶれを減らす。e1rmChange と同じ考え方） */
+const BW_GOAL = { sets: 3, reps: 5, frac: 0.85, barStep: 2.5 };
+function bwGoalLoads(w) { return { bench: Math.ceil(w / BW_GOAL.barStep - 1e-9) * BW_GOAL.barStep, pullup: w }; }
+function recentE1rm(id) { const s = e1rmSeries(id); return s.length ? Math.max(...s.slice(-2).map(p => p.v)) : null; }
+// 自重（追加の重りなし）での1セットの最多回数。直近のセッションのもの
+function lastBwReps(id) {
+  for (const s of sortedSessions()) {
+    const e = s.entries.find(e => e.exerciseId === id);
+    const rs = e ? e.sets.filter(x => !x.w).map(x => x.r) : [];
+    if (rs.length) return { r: Math.max(...rs), date: s.date };
+  }
+  return null;
+}
+function bwGoalCard() {
+  const weeks = planWeeks(), goalW = weeks[weeks.length - 1].target;
+  const loads = bwGoalLoads(goalW);
+  const rows = [['bench', `ベンチ ${fmtW(loads.bench)}kg`], ['pullup', '懸垂 自重']].map(([id, label]) => {
+    const need = loads[id] / BW_GOAL.frac, now = recentE1rm(id);
+    const [cls, txt] = now === null ? ['', '記録待ち'] : now >= need ? ['good', '届いている'] : ['slow', `あと+${(need - now).toFixed(1)}kg`];
+    return `<div class="keep-row wide"><span>${label}</span><span class="pace badge ${cls}">${txt}</span><span class="vol-num">${now === null ? '—' : now.toFixed(1)} → ${need.toFixed(1)}</span></div>`;
+  }).join('');
+  const pr = lastBwReps('pullup');
+  return `<h2>体重で3×5 <span class="sub tiny">目標日の体重 ${goalW.toFixed(1)}kg（計画）</span></h2><div class="card">
+    <div class="sub tiny">推定1RM：今 → 必要（本番の重さ÷0.85。推定）。懸垂は体重込み</div>${rows}
+    ${pr ? `<div class="sub tiny" style="margin-top:6px">懸垂の最多（自重）：${pr.r}回（${fmtDate(pr.date)}）</div>` : ''}
+    <div class="sub tiny" style="margin-top:6px">合格：3セットとも5回・3分休憩（余力は問わない）。重さは目標日の朝の体重で決め直す</div></div>`;
+}
+
+/* テストの週：目標日の12週前（中間テスト）と4週前（リハーサル）の週、目標日の前日と当日に知らせる
+   - 本番と同じ条件（重さ・3×5・3分休憩）でいつものトレーニングの中で試す。水平の日にベンチ、垂直の日に懸垂
+   - 12週前は、届かなかった種目のセットを足すなど直す時間が残る時期、4週前は本番の前に一度通しておく時期（どちらも選択） */
+const BW_TESTS = [{ days: 84, name: '中間テストの週' }, { days: 28, name: 'リハーサルの週' }];
+function testWeek(t = today()) {
+  const P = plan();
+  if (!P.isSet) return null;
+  if (t === P.goal) return { name: '本番', days: 0, date: P.goal };
+  if (t === addDays(P.goal, -1)) return { name: '明日が本番', days: 1, date: P.goal };
+  for (const x of BW_TESTS) {
+    const d = addDays(P.goal, -x.days), mon = mondayOf(d);
+    if (t >= mon && t <= addDays(mon, 6)) return { ...x, date: d, mon };
+  }
+  return null;
+}
+function testCard() {
+  const tw = testWeek();
+  if (!tw) return '';
+  const weeks = planWeeks(), goalW = weeks[weeks.length - 1].target;
+  const tw0 = tw.days === 0 ? bodyOf(today())?.weight : null;
+  const bar = bwGoalLoads(tw0 || goalW).bench;
+  const how = tw.days === 0
+    ? (tw0 ? `今朝の体重 ${fmtW(tw0)}kg → ベンチ ${fmtW(bar)}kg・懸垂は自重。` : '朝トイレの後に体重を量って記録 → ベンチは2.5kg単位で切り上げ、懸垂は自重。')
+    : tw.days === 1 ? '明日の朝トイレの後に体重を量る → ベンチは2.5kg単位で切り上げ、懸垂は自重。'
+    : `水平の日はベンチ ${fmtW(bar)}kg、垂直の日は懸垂（自重）で。`;
+  return `<div class="card photo-card test-card"><div class="q">🎯 ${tw.name}<span class="sub">${tw.days > 1 ? `〜${fmtDate(addDays(tw.mon, 6))}` : fmtDate(tw.date)}</span></div>
+    <div class="sub tiny">${how}3セットとも5回を目指す（3分休憩）。ベンチは胸に触れて弾ませない、懸垂はぶら下がりからあごがバーを越える。${tw.days === 84 ? '届かない種目は、残り12週でセットを足す候補。' : ''}</div></div>`;
+}
+function testDates() {
+  const P = plan(), out = new Set();
+  if (!P.isSet) return out;
+  for (const x of BW_TESTS) { const mon = mondayOf(addDays(P.goal, -x.days)); for (let k = 0; k < 7; k++) out.add(addDays(mon, k)); }
+  return out;
+}
+
 function renderPlan() {
   const P = plan();
   if (!ui.planMonth) ui.planMonth = (today() < P.start ? P.start : today() > P.goal ? P.goal : today()).slice(0, 7);
@@ -1649,6 +1757,7 @@ function renderPlan() {
   const lastDay = new Date(y, m, 0).getDate();
   const trained = trainedDates();
   const measured = new Set(data.body.filter(b => b.bodyFat != null).map(b => b.date));
+  const tests = testDates();
   const t = today();
   const canPrev = ui.planMonth > P.start.slice(0, 7), canNext = ui.planMonth < P.goal.slice(0, 7);
 
@@ -1660,7 +1769,7 @@ function renderPlan() {
     const ph = phaseOf(iso);
     const cls = ['cal-d', iso === t ? 'today' : '', d <= 7 ? 'measure' : ''].join(' ');
     cells += `<div class="${cls}" style="${ph ? `background:${ph.color}` : ''}">
-      <span>${d}</span>${trained.has(iso) ? '<i class="tr"></i>' : ''}${measured.has(iso) ? '<i class="ms">体</i>' : ''}${iso === P.goal ? '<i class="gl">★</i>' : ''}
+      <span>${d}</span>${trained.has(iso) ? '<i class="tr"></i>' : ''}${measured.has(iso) ? '<i class="ms">体</i>' : ''}${tests.has(iso) ? '<i class="tt">◆</i>' : ''}${iso === P.goal ? '<i class="gl">★</i>' : ''}
     </div>`;
   }
 
@@ -1669,6 +1778,7 @@ function renderPlan() {
     ${P.isSet ? '' : '<button class="set-link hint-link" data-action="nav" data-to="settings" data-open="plan"><span>目標日と目標を入れる（この端末と非公開の同期先にだけ保存）</span><span class="v">›</span></button>'}
     ${planNowCard()}
     ${goalForecastCard()}
+    ${bwGoalCard()}
     <div class="card">${planChart()}</div>
     ${nutritionCard()}
     <div class="phases">${P.phases.map(p => {
@@ -1682,7 +1792,7 @@ function renderPlan() {
         <button data-action="planMonth" data-d="1" aria-label="次の月" ${canNext ? '' : 'disabled'}>›</button>
       </div>
       <div class="cal">${'月火水木金土日'.split('').map(w => `<div class="cal-w">${w}</div>`).join('')}${cells}</div>
-      <div class="cal-legend"><span><i class="tr"></i>トレーニング</span><span><u>1〜7日</u> 体組成を測る週</span><span><i class="ms">体</i>体脂肪あり</span><span>★ ゴール</span></div>
+      <div class="cal-legend"><span><i class="tr"></i>トレーニング</span><span><u>1〜7日</u> 体組成を測る週</span><span><i class="ms">体</i>体脂肪あり</span>${tests.size ? '<span><i class="tt">◆</i>テストの週</span>' : ''}<span>★ ゴール</span></div>
     </div>
     <details class="others"><summary>調整ルール</summary><div class="sub tiny" style="line-height:1.7">
       週平均の減りが2週続けて週${slowPct(P.pace)}%未満（目標の半分） → 1日150kcal減らすか${stepsText()}（同じくらいのカロリー）。週1%超 → 150kcal増やす（始めて2週間は水分で減りやすいので判定しない）。推定1RMがはっきり下がったら、ペースを0.1%下げる候補。体組成は毎月1〜7日にジムの体組成計で、トレーニング後に1回。
@@ -1928,6 +2038,7 @@ function renderHome() {
   html += renderWeek();
   html += `<div class="tiles">${renderBodyTile()}${renderWaistTile()}${renderPlanTile()}${renderSetsTile()}</div>`;
   html += renderLiftsStrip();
+  html += testCard();
   html += photoCard();
 
   const days = daysSince(data.lastExportAt);
@@ -1969,14 +2080,16 @@ function sleepWarn() {
 /* 月1の写真（腹筋の確認）
    - 腹筋が見えるかは体脂肪で決まり、体重やウエストの数字だけでは判断できない。最後は見た目で判断する（経験則）
    - 写真そのものは写真アプリに残す（アプリに入れると保存領域を圧迫するため）。アプリには見え方の3段階だけ記録する
-   - 記録はその日の体の記録（body）に abs: 0/1/2 として入れる（日付ごとに同期される） */
+   - 記録はその日の体の記録（body）に abs: 0/1/2 として入れる（日付ごとに同期される）
+   - 目標日は、その月にすでに撮っていても「目標日の写真」を出す（ゴールの判定に使う） */
 const ABS_LABELS = ['見えない', 'うっすら', '見える'];
 function lastAbsCheck() { return sortedBody().find(b => b.abs != null) || null; }
 function photoCard() {
-  const t = today(), last = lastAbsCheck();
-  if (last && last.date.slice(0, 7) === t.slice(0, 7)) return '';
-  if (t < plan().start || t > plan().goal) return '';
-  return `<div class="card photo-card"><div class="q">📷 今月の写真<span class="sub">腹筋の確認</span></div>
+  const t = today(), last = lastAbsCheck(), P = plan();
+  const goalDay = P.isSet && t === P.goal; // 目標日は、今月すでに撮っていても「目標日の写真」を出す
+  if (goalDay ? last?.date === t : last && last.date.slice(0, 7) === t.slice(0, 7)) return '';
+  if (t < P.start || t > P.goal) return '';
+  return `<div class="card photo-card"><div class="q">📷 ${goalDay ? '目標日の写真' : '今月の写真'}<span class="sub">腹筋の確認</span></div>
     <div class="sub tiny">朝・トイレの後・同じ場所と明かりで、正面と横を撮る。撮ったら見え方を選ぶ（写真は写真アプリに残す）。${last ? `前回 ${fmtDate(last.date)}：${ABS_LABELS[last.abs]}` : ''}</div>
     <div class="row">${ABS_LABELS.map((l, v) => `<button data-action="setAbs" data-v="${v}">${l}</button>`).join('')}</div></div>`;
 }
@@ -2073,7 +2186,7 @@ function renderSetsTile() {
 }
 
 function renderLiftsStrip() {
-  const short = { bench: 'BENCH', squat: 'SQUAT', ohp: 'OHP', deadlift: 'DEAD' };
+  const short = { bench: 'BENCH', squat: 'SQUAT', ohp: 'OHP', deadlift: 'DEAD', pullup: 'PULL' };
   let anyCh = false;
   const cells = e1rmExerciseIds().map(id => {
     const series = e1rmSeries(id);
@@ -2336,7 +2449,7 @@ function recomputePRs() {
       const st = state[e.exerciseId] || (state[e.exerciseId] = { count: 0, best: 0 });
       let sessionBest = 0;
       for (const x of e.sets) {
-        const v = heavy ? e1rm(x.w, x.r) : null;
+        const v = heavy ? setE1rm(e.exerciseId, x, s.date) : null;
         if (v !== null && st.count >= PR_MIN_PREV && v > Math.max(st.best, sessionBest) + 0.01) x.pr = true;
         else delete x.pr;
         if (v !== null) sessionBest = Math.max(sessionBest, v);
@@ -2699,7 +2812,7 @@ const actions = {
     data.draft.restSec = rest;
     data.draft.restFailed = false;
     save(); render();
-    toast(pr ? `🏆 自己ベスト！推定1RM ${e1rm(w, r).toFixed(1)}kg` : `${e.sets.length}セット目：${fmtW(w)}kg × ${r}`);
+    toast(pr ? `🏆 自己ベスト！推定1RM ${setE1rm(e.exerciseId, { w, r }, data.draft.date).toFixed(1)}kg${BODYWEIGHT.has(e.exerciseId) ? '（体重込み）' : ''}` : `${e.sets.length}セット目：${fmtW(w)}kg × ${r}`);
 
     const mode = data.settings.restMode;
     if (mode === 'ntfy') {
@@ -3125,7 +3238,7 @@ const actions = {
     const t = today(), had = bodyOf(t);
     putBody(t, { abs: Number(ds.v) });
     render(); requestSync();
-    undoToast(`今月の写真：${ABS_LABELS[Number(ds.v)]}`, () => {
+    undoToast(`${plan().isSet && t === plan().goal ? '目標日' : '今月'}の写真：${ABS_LABELS[Number(ds.v)]}`, () => {
       const b = bodyOf(t); if (!b) return;
       delete b.abs;
       if (!had) { data.body = data.body.filter(x => x !== b); deletedMarks().body[t] = Date.now(); } // この操作で作った記録なら消す（同期済みでも戻ってこないよう削除の印を付ける）

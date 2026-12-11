@@ -158,6 +158,39 @@ async function withData(sessions, fn) {
     });
     check('catch-up only in the last 4 weeks and ≥1kg behind',
       cu.behind && Math.abs(cu.behind.behind - 1.5) < 1e-9 && cu.behind.extra > 0 && cu.close === null && cu.early === null, cu);
+    // 自重の種目：推定1RMは体重＋追加の重り。体重はその日→前の最後→後の最初の記録
+    const bw = await p.evaluate(() => {
+      const keep = { body: data.body, sessions: data.sessions }, res = {};
+      data.body = [{ date: '2030-01-05', weight: 72 }, { date: '2030-01-10', weight: 70, bodyFat: 20 }, { date: '2030-01-12', weight: null, waist: 80 }];
+      res.on = [bodyWeightOn('2030-01-01'), bodyWeightOn('2030-01-05'), bodyWeightOn('2030-01-09'), bodyWeightOn('2030-01-12')];
+      res.pull = setE1rm('pullup', { w: 0, r: 5 }, '2030-01-10'); res.pullAdd = setE1rm('pullup', { w: 10, r: 1 }, '2030-01-10');
+      res.bench = setE1rm('bench', { w: 60, r: 5 }, '2030-01-10');
+      data.sessions = [{ id: 'p1', date: '2030-01-10', templateId: 'vert', note: '', entries: [{ exerciseId: 'pullup', note: '', sets: [{ w: 0, r: 6 }, { w: 0, r: 5 }], rir: 1 }] }];
+      res.series = e1rmSeries('pullup'); res.reps = lastBwReps('pullup');
+      data.body = []; res.noBody = setE1rm('pullup', { w: 0, r: 5 }, '2030-01-10');
+      res.loads = [bwGoalLoads(60.9), bwGoalLoads(62.5)];
+      data.body = keep.body; data.sessions = keep.sessions;
+      return res;
+    });
+    check('bodyweight lifts: e1RM = body weight + added weight (nearest weight record), none without weights',
+      bw.on.join() === '72,72,72,70' && Math.abs(bw.pull - 70 * (1 + 5 / 30)) < 1e-9 && bw.pullAdd === 80 && Math.abs(bw.bench - 70) < 1e-9
+      && bw.series.length === 1 && Math.abs(bw.series[0].v - 70 * 1.2) < 1e-9 && bw.reps.r === 6 && bw.noBody === null, bw);
+    check('3×5 loads: bench rounds body weight up to 2.5kg, pull-up = body weight', bw.loads[0].bench === 62.5 && bw.loads[0].pullup === 60.9 && bw.loads[1].bench === 62.5, bw.loads);
+    // テストの週：目標日の12週前・4週前の週、前日・当日。目標日を入れていなければ出さない
+    const tw = await p.evaluate(() => {
+      const keep = data.settings.plan, t = today(), res = {};
+      const at = d => { data.settings.plan = { start: addDays(t, -150), goal: addDays(t, d) }; const w = testWeek(); return w ? w.name : null; };
+      res.names = [at(84), at(28), at(1), at(0), at(50), at(98)];
+      data.settings.plan = { start: addDays(t, -150) }; res.unset = testWeek();
+      data.settings.plan = { start: addDays(t, -150), goal: t }; data.body = [{ date: addDays(t, -1), weight: null, abs: 1 }];
+      res.photo = photoCard().includes('目標日の写真');
+      data.body = [{ date: t, weight: null, abs: 2 }]; res.photoDone = photoCard() === '';
+      data.body = []; data.settings.plan = keep;
+      return res;
+    });
+    check('test weeks: 12 and 4 weeks before, the day before and the goal day; none without a goal',
+      tw.names.join() === '中間テストの週,リハーサルの週,明日が本番,本番,,' && tw.unset === null, tw);
+    check('goal day asks for a photo even if one was taken this month', tw.photo && tw.photoDone, tw);
   });
   // メニュー（2026-12-10〜）：水平→垂直→脚の3日。週のセット数（補助0.5）と、前のメニューからローテーションを引き継ぐこと
   await withData([], async p => {
