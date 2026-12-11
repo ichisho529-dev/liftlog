@@ -82,8 +82,8 @@ async function run(name, { local, remote, getStatus = 200, setup }) {
   await run('C 読み込み失敗なら送らない', { local: JSON.stringify({ sessions: [], body: [] }), remote: real, getStatus: 500, setup: async (p, ev, R) => {
     const r = await R(); check('C no PUT when GET failed', r.puts === 0, r);
   }});
-  await run('D 新しい形式なら送らない', { local: null, remote: JSON.stringify({ ...sample, syncFormat: 3 }), setup: async (p, ev, R) => {
-    const r = await R(); check('D no PUT on newer syncFormat', r.puts === 0 && r.fmt === 3, r);
+  await run('D 新しい形式なら送らない', { local: null, remote: JSON.stringify({ ...sample, syncFormat: 99 }), setup: async (p, ev, R) => {
+    const r = await R(); check('D no PUT on newer syncFormat', r.puts === 0 && r.fmt === 99, r);
   }});
   await run('E 削除→取り消し', { local: real, remote: real, setup: async (p, ev, R) => {
     await ev(() => { ui.screen = 'history'; render(); actions.deleteSession({ id: 's1' }); });
@@ -99,6 +99,18 @@ async function run(name, { local, remote, getStatus = 200, setup }) {
     await ev(() => requestSync(true)); await p.waitForTimeout(500);
     const r = await R(); const dates = JSON.parse(r.remoteText).body.map(x => x.date);
     check('F both edits merged', dates.includes('2026-01-10') && dates.includes('2026-01-11'), dates);
+  }});
+  // プランの設定：端末に無ければ GitHub から受け取る。端末にあれば端末を優先（架空の日付）
+  const planR = { start: '2030-01-06', goal: '2030-06-01', pace: 0.7, goalText: '例' };
+  await run('G プランは端末に無ければ受け取る', { local: real, remote: JSON.stringify({ ...sample, settings: { plan: planR } }), setup: async (p, ev, R) => {
+    const r = await R(); const lp = await ev(() => data.settings.plan);
+    check('G plan taken from GitHub', JSON.stringify(lp) === JSON.stringify(planR) && r.local === 2, { lp, r });
+    check('G plan kept on GitHub', JSON.stringify(JSON.parse(r.remoteText).settings.plan) === JSON.stringify(planR), r.remoteText.slice(0, 300));
+  }});
+  const planL = { start: '2030-01-06', goal: '2030-05-01', pace: 0.5 };
+  await run('H 端末のプランを優先', { local: JSON.stringify({ ...sample, settings: { plan: planL } }), remote: JSON.stringify({ ...sample, settings: { plan: planR } }), setup: async (p, ev, R) => {
+    const r = await R(); const lp = await ev(() => data.settings.plan);
+    check('H local plan wins', JSON.stringify(lp) === JSON.stringify(planL) && JSON.parse(r.remoteText).settings.plan.goal === '2030-05-01', { lp, remote: JSON.parse(r.remoteText).settings.plan });
   }});
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
   process.exit(failed ? 1 : 0);

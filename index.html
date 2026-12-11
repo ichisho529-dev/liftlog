@@ -556,7 +556,7 @@ const RETIRED_TEMPLATES = [
      lastExportAt: 最後にバックアップした日時
    }
    ========================================================= */
-const APP_VERSION = '12/11d'; // 設定画面の右上に出す。新しい版になったかの確認用
+const APP_VERSION = '12/11e'; // 設定画面の右上に出す。新しい版になったかの確認用
 // 週の回数：3回で達成、4回で満点（習慣の目標は週3〜4回で合意。ジムに入会したばかりの人は週4回以上を6週間続けると習慣になった：
 // Kaushal 2015, doi:10.1007/s10865-015-9640-7。3回を「達成」にしたのは選択）
 const WEEKLY_MIN = 3;
@@ -1968,7 +1968,9 @@ function ghHeaders(token) {
    1. GitHub の記録を読む → 2. このiPhoneの記録と合わせる → 3. 違いがあれば送る
    - 空のiPhone・古い版のアプリ・壊れたデータから、GitHub の記録を上書きして消さないため
    - 消した記録は data.deleted に印を残し、GitHub 側から戻ってこないようにする */
-const SYNC_FORMAT = 2; // GitHub に送る形式の版。これより新しい形式の記録があったら送らない（古い版のアプリでの上書き防止）
+// GitHub に送る形式の版。これより新しい形式の記録があったら送らない（古い版のアプリでの上書き防止）
+// 3（12/11e）：GitHub 側のプランの設定を受け取るようにした。古い版はプランを読まずに送り返して消してしまうので、送れないようにする
+const SYNC_FORMAT = 3;
 let syncing = false, syncAgain = false, pulledOnce = false;
 function syncPayload() {
   const { exercises, templates, ...rest } = data;
@@ -2027,6 +2029,8 @@ async function requestSync(force) {
 /* GitHub にある記録を読み込んで、このiPhoneの記録と合わせる
    - アプリを消して入れ直したとき（このiPhoneの記録が空）に、GitHub の記録をそのまま戻す
    - 両方に記録があるときは足し合わせる（同じセッション・同じ日の体重はこのiPhoneの方を優先）
+   - プランの設定は、このiPhoneにまだ無く GitHub にあれば受け取る（頼まれて GitHub 側に入れたプランを届けるため）。
+     このiPhoneで一度でも入れたら、このiPhoneの方を優先する。設定画面はプランを消さない（上書きだけ）ので、消したものが戻ることはない
    - 送る前に必ずこれを行うので、空のiPhoneから GitHub の記録を上書きして消すことがない */
 function fromBase64Utf8(b64) {
   const bin = atob(b64.replace(/\s/g, ''));
@@ -2044,7 +2048,9 @@ function mergeRemote(remote) {
   for (const [d, at] of Object.entries(rdel.body || {})) if (!dates.has(d)) del.body[d] = at;
   const newS = (remote.sessions || []).filter(x => !ids.has(x.id) && !del.sessions[x.id]);
   const newB = (remote.body || []).filter(b => !dates.has(b.date) && !del.body[b.date]);
-  if (!newS.length && !newB.length && !localEmpty) { save(); return 0; }
+  const rp = remote.settings?.plan;
+  const takePlan = !localEmpty && data.settings.plan == null && !!rp && typeof rp === 'object' && !Array.isArray(rp);
+  if (!newS.length && !newB.length && !localEmpty && !takePlan) { save(); return 0; }
   const merged = clone(data);
   merged.sessions = data.sessions.concat(newS);
   merged.body = data.body.concat(newB).sort((a, b) => a.date < b.date ? -1 : 1);
@@ -2056,11 +2062,12 @@ function mergeRemote(remote) {
     merged.lastExportAt = remote.lastExportAt || null;
     if (!merged.draft && remote.draft) merged.draft = remote.draft;
   }
+  if (takePlan) merged.settings.plan = clone(rp);
   delete merged.syncFormat;
   data = applyMenu(Object.assign(createInitialData(), merged));
   if (newS.length) recomputePRs();
   save();
-  return newS.length + newB.length;
+  return newS.length + newB.length + (takePlan ? 1 : 0); // プランも「受け取った1件」として数え、画面を描き直させる
 }
 
 function syncSummary() {
