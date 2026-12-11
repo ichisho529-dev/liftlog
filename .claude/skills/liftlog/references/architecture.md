@@ -19,10 +19,11 @@
 ```
 data = {
   version, sessions: [{ id, date, templateId, note, entries: [{ exerciseId, note, sets: [{ w, r, pr? }], warmups?, rir, pain? }] }],
-  body: [{ date, weight, bodyFat, waist? }],   // 1日1件
+  body: [{ date, weight, bodyFat, waist?, sleep?, abs? }],   // 1日1件
   draft: 記録中のセッション or null,
   customTemplates: null（初期メニューを使う） or テンプレート配列,
-  customExercises: [], settings: { restMode, ntfyTopic, barW, plates, syncOwner, syncRepo, ... },
+  customExercises: [], settings: { restMode, ntfyTopic, barW, plates, syncOwner, syncRepo, height,
+    plan: { start, goal, goalText, pace }, ... },   // plan は個人の情報。コードに書かない
   deleted: { sessions: {id: 時刻}, body: {date: 時刻} },  // 同期用の墓標
   lastExportAt
 }
